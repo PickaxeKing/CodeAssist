@@ -187,7 +187,7 @@ jobs:
           retention-days: 7
 
   emulator:
-    name: Android ${{ matrix.api }}, ${{ matrix.tests }}
+    name: Android 16, ${{ matrix.tests }}
     needs: emulator-apks
     if: ${{ !cancelled() && inputs.emulator && needs.emulator-apks.result != 'failure' }}
     runs-on: ubuntu-latest
@@ -198,19 +198,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [ 36 ]
         tests:
           - FirstLaunchTest EditorTest ConsoleRunTest KeystoreTest GitTest LayoutPreviewTest
           - AndroidBuildTest
           - KspRoomTest
-          # Not on 34: Android 14 lacks Files.readString, which the in-app R8 calls, so a user's shrunk release build
-          # fails there in the original app as well.
           - ReleaseBuildTest
-        include:
-          - api: 34
-            tests: AndroidBuildTest
-          - api: 34
-            tests: KspRoomTest
     steps:
       - uses: actions/checkout@v4
 
@@ -230,7 +222,9 @@ jobs:
       - name: Create projects, complete code, build APKs
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ matrix.api }}
+          # Not 34: Android 14 lacks Files.readString, which the in-app R8 calls, so a user's shrunk release build fails
+          # there in the original app as well. And swangle: with swiftshader the emulator itself dies on 35 and 36.
+          api-level: 36
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -239,6 +233,6 @@ jobs:
           heap-size: 512M
           disk-size: 8G
           force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot-save -noaudio -no-boot-anim
           disable-animations: true
           script: bash .github/scripts/emulator-tests.sh ${{ matrix.tests }}

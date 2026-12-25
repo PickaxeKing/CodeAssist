@@ -16,7 +16,7 @@ restart_emulator() {
   echo "The emulator died, not the app. Kernel log and memory:"
   sudo dmesg | grep -iE 'qemu|traps|out of memory|killed process' | tail -5
   free -m | head -2
-  nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swiftshader_indirect -no-snapshot -noaudio \
+  nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -gpu swangle_indirect -no-snapshot -noaudio \
     -no-boot-anim >/tmp/emulator.log 2>&1 &
   timeout 240 adb wait-for-device
   for _ in $(seq 60); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 4; done

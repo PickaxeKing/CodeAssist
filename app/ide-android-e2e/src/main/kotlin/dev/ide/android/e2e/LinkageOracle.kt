@@ -22,7 +22,9 @@ class LinkageOracle(private val shell: (String) -> String) {
 
     fun begin() {
         if (appUid == null) {
-            appUid = Regex("""userId=(\d+)""").find(shell("dumpsys package ${E2eTest.APP}"))?.groupValues?.get(1)
+            // Newer Android versions call it appId. Without the uid every app on the device counts, and the system
+            // settings app alone logs a handful of missing constructors.
+            appUid = Regex("""(?:userId|appId)=(\d+)""").find(shell("dumpsys package ${E2eTest.APP}"))?.groupValues?.get(1)
         }
     }
 
