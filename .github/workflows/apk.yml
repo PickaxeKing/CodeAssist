@@ -206,9 +206,8 @@ jobs:
           - KspRoomTest
         # Two faults of upstream's that this fork did not cause and does not fix. Run them, but do not call the app broken.
         include:
-          # In a project created a moment ago the preview often does not find `Text` until the project is opened again:
-          # in about every second try, with this fork's refactorings and without them. KotlinSymbolService.kt, which
-          # remembers the failed lookup, is unchanged from upstream.
+          # In a project created a moment ago the preview often does not find `Text`: in 8 of 11 tries with this fork's
+          # refactorings, in 3 of 6 without them. KotlinSymbolService.kt, which looks it up, is unchanged from upstream.
           - tests: AndroidBuildTest#composeAppPreviewsAndInstalls
             known-bug: true
           # The R8 9.5.29 the IDE carries for its users' shrunk release builds calls Files.readString, which Android 14 to
