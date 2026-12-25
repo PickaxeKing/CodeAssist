@@ -53,6 +53,9 @@ jobs:
         run: |
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
+          # R8 on this app is far too tight in the 3 GB of gradle.properties: it spends its time collecting garbage.
+          echo "org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          echo "kotlin.daemon.jvmargs=-Xmx3g" >> ~/.gradle/gradle.properties
 
       - name: Build optimized APK
         run: ./gradlew :ide-android:assembleProfile -Pfuchsbau.abi=arm64-v8a --console=plain --stacktrace
@@ -163,6 +166,9 @@ jobs:
         run: |
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
+          # R8 on this app is far too tight in the 3 GB of gradle.properties: it spends its time collecting garbage.
+          echo "org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
+          echo "kotlin.daemon.jvmargs=-Xmx3g" >> ~/.gradle/gradle.properties
 
       - name: Enable KVM
         run: |
