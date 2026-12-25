@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail the build when the APK lost something it needs, or regained something this fork removed.
 
-Usage: apk-check.py <apk> <mapping.txt> <abi> <limit in MB>. Passing says the parts are in the box, not that they
+Usage: apk-check.py <apk> <mapping.txt> <abi> <limit in MB, counted in millions like the SIZE report>. Passing says the parts are in the box, not that they
 work: a feature that reaches a class by name is only proven by running it (:ide-android-e2e).
 """
 import os
@@ -9,7 +9,7 @@ import re
 import sys
 import zipfile
 
-apk, mapping, abi, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]) * 1024 * 1024
+apk, mapping, abi, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]) * 1_000_000
 archive = zipfile.ZipFile(apk)
 names = archive.namelist()
 problems = []
@@ -68,9 +68,9 @@ for name in ("dev.ide.android.MainActivity", "org.eclipse.jdt.internal.compiler.
 
 size = os.path.getsize(apk)
 if size > limit:
-    problems.append(f"{size / 1048576:.1f} MB is over the limit of {sys.argv[4]} MB")
+    problems.append(f"{size / 1e6:.1f} MB is over the limit of {sys.argv[4]} MB")
 
 for p in problems[:40]:
     print("CHECK", p)
-print(f"CHECK {'failed' if problems else 'ok'}: {len(names)} files, {len(classes)} classes, {size / 1048576:.1f} MB")
+print(f"CHECK {'failed' if problems else 'ok'}: {len(names)} files, {len(classes)} classes, {size / 1e6:.1f} MB")
 sys.exit(1 if problems else 0)
