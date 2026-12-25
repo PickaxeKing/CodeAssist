@@ -5,6 +5,11 @@ on:
     branches: [ main, master ]
   pull_request:
   workflow_dispatch:
+    inputs:
+      emulator:
+        description: "Also run the app on an emulator (create a project, complete code, build an APK)"
+        type: boolean
+        default: false
 
 # Build the installable Android APK (:ide-android). Unlike the framework jobs, this needs the full
 # module set (CI_CORE_ONLY must stay unset) and the Android SDK; the runner's stock SDK plus the exact
@@ -54,10 +59,112 @@ jobs:
           apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
           python3 .github/scripts/apk-size.py "$apk" profile app/ide-android/build/outputs/mapping/profile/mapping.txt
 
+      - name: Check APK contents and size limit
+        run: |
+          apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
+          python3 .github/scripts/apk-check.py "$apk" app/ide-android/build/outputs/mapping/profile/mapping.txt arm64-v8a 240
+
       - name: Upload APK
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: fuchsbau-ide-arm64-apk
           path: app/ide-android/build/outputs/apk/profile/*.apk
           if-no-files-found: error
           retention-days: 30
+
+  # What this fork changes in the UI modules: which languages are packed, what they fall back to, and the
+  # settings that offer them. Upstream's own ci.yml covers the framework modules.
+  tests:
+    name: UI and language tests
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 platforms;android-36.1 build-tools;36.0.0"
+
+      - name: Disable Kotlin incremental compilation (CI)
+        run: |
+          mkdir -p ~/.gradle
+          echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
+
+      - name: Compose UI tests
+        run: >-
+          ./gradlew :ide-ui-core:desktopTest :ide-ui-components:desktopTest :ide-ui-screens:desktopTest
+          :agent-ui:desktopTest --continue --console=plain
+
+      - name: Settings and translation tests
+        if: ${{ !cancelled() }}
+        run: >-
+          ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest'
+          --continue --console=plain
+
+  # Upstream's black-box suite against the R8 build. An emulator is not the phone, but it does run the real app:
+  # a class R8 removed by mistake shows up here as a failed feature.
+  emulator:
+    name: Emulator (x86_64)
+    runs-on: ubuntu-latest
+    if: ${{ inputs.emulator }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 platforms;android-36.1 build-tools;36.0.0"
+
+      - name: Disable Kotlin incremental compilation (CI)
+        run: |
+          mkdir -p ~/.gradle
+          echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      # Built before the emulator starts: R8 and the emulator together do not fit into the runner's memory.
+      - name: Build the app and its test APK
+        run: |
+          ./gradlew :ide-android:assembleProfile :ide-android-e2e:assembleProfile -Pfuchsbau.abi=x86_64 --console=plain
+          ./gradlew --stop
+
+      - name: Create projects, complete code, build APKs
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 6144M
+          heap-size: 512M
+          disk-size: 8G
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash .github/scripts/emulator-tests.sh FirstLaunchTest EditorTest ConsoleRunTest AndroidBuildTest KspRoomTest KeystoreTest GitTest LayoutPreviewTest ReleaseBuildTest
