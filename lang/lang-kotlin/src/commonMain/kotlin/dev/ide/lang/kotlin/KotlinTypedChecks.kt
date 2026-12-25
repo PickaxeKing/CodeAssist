@@ -60,8 +60,6 @@ import dev.ide.kotlin.syntax.psi.KtWhileExpressionBase
 import dev.ide.kotlin.syntax.psi.getStrictParentOfType
 import dev.ide.kotlin.syntax.psi.parents
 import dev.ide.lang.dom.Diagnostic
-import dev.ide.lang.dom.Severity
-import dev.ide.lang.dom.TextRange
 import dev.ide.lang.kotlin.parse.KotlinDomNode
 import dev.ide.lang.kotlin.parse.unwrapParen
 import dev.ide.lang.kotlin.resolve.KotlinResolver
@@ -161,11 +159,6 @@ private fun KotlinSymbol.sourcePsi(): KtElement? =
     if (origin.fromSource) (declaration() as? KotlinDomNode)?.psi else null
 
 private fun canonicalName(t: KotlinType): String = canonicalTypeForCheck(t).qualifiedName
-
-private fun KotlinSemanticChecks.error(at: KtElement, message: String, code: String): Diagnostic {
-    val r = at.textRange
-    return Diagnostic(TextRange(r.startOffset, r.endOffset), Severity.ERROR, message, code)
-}
 
 // --- a value against the type it must have -----------------------------------------------------------------
 

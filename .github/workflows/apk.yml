@@ -124,6 +124,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./gradlew :interp-core:test :interp-compose:desktopTest --continue --console=plain
 
+      - name: Kotlin editor tests
+        if: ${{ !cancelled() }}
+        run: ./gradlew :lang-kotlin:jvmTest --continue --console=plain
+
   # Upstream's black-box suite against the R8 build. An emulator is not the phone, but it does run the real app:
   # a class R8 removed by mistake shows up here as a failed feature.
   emulator:

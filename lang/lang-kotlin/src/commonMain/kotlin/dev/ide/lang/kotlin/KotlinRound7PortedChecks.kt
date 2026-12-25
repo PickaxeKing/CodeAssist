@@ -140,11 +140,6 @@ internal val ROUND7_K2_NAMES: Map<String, Set<String>> = mapOf(
     KotlinDiagnosticCodes.VALUE_CLASS_HAS_INAPPLICABLE_PARAMETER_TYPE to setOf("VALUE_CLASS_HAS_INAPPLICABLE_PARAMETER_TYPE"),
 )
 
-private fun error(at: KtElement, message: String, code: String): Diagnostic {
-    val r = at.textRange
-    return Diagnostic(TextRange(r.startOffset, r.endOffset), Severity.ERROR, message, code)
-}
-
 private fun KtElement.parents(): Sequence<KtElement> = generateSequence(parent as? KtElement) { it.parent as? KtElement }
 
 // --- FirMixedFunctionalTypesInSupertypesChecker ---

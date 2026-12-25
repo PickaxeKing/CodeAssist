@@ -213,11 +213,6 @@ internal val ROUND8_K2_NAMES: Map<String, Set<String>> = mapOf(
     KotlinDiagnosticCodes.PLACEHOLDER_PROJECTION_IN_QUALIFIER to setOf("PLACEHOLDER_PROJECTION_IN_QUALIFIER"),
 )
 
-private fun error(at: KtElement, message: String, code: String): Diagnostic {
-    val r = at.textRange
-    return Diagnostic(TextRange(r.startOffset, r.endOffset), Severity.ERROR, message, code)
-}
-
 /** The `val`/`var` property, local or member, whose accessor most closely encloses [e]. */
 private fun closestAccessor(e: KtElement): KtPropertyAccessor? {
     var node: KtElement? = e.parent as? KtElement
