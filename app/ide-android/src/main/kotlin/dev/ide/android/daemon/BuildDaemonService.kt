@@ -630,7 +630,7 @@ class BuildDaemonService : Service() {
         val indeterminate: Boolean,
     ) {
         companion object {
-            val PREPARING = NotifContent("CodeAssist", "Preparing…", 0, 0, true)
+            val PREPARING = NotifContent("FuchsBau", "Preparing…", 0, 0, true)
         }
     }
 

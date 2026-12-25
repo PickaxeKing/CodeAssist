@@ -9,6 +9,7 @@ import dev.ide.ui.components.WinterCard
 import dev.ide.ui.components.HalloweenCard
 import dev.ide.ui.components.SeasonalCardMode
 import dev.ide.ui.generated.resources.home_account
+import dev.ide.ui.generated.resources.home_ai
 import dev.ide.ui.generated.resources.notif_title
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.screens.HomeSidebarItem
@@ -897,7 +898,7 @@ private fun rememberAiTab(app: CodeAssistAppState, state: IdeUiState, fileAction
             } else null
         }
     }
-    return HomeAiTab(contribution.title, contribution.icon) { contribution.content(context) }
+    return HomeAiTab(stringResource(Res.string.home_ai), contribution.icon) { contribution.content(context) }
 }
 
 /**

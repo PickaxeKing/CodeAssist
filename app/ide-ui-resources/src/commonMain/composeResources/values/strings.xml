@@ -673,6 +673,7 @@ We never collect your code, file or project names, what you type, or anything th
 
     <!-- home/store/learn/search/logs/palette — reuses projects, join_the_community -->
     <string name="home_store">Explore</string>
+    <string name="home_ai">AI</string>
     <string name="home_learn">Learn</string>
     <string name="home_challenges">Daily</string>
     <!-- Home / Projects tab, Material 3 Expressive redesign -->

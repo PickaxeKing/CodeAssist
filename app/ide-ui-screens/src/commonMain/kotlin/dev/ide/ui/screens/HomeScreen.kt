@@ -205,7 +205,7 @@ private fun HomeSidebar(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                "CodeAssist",
+                "FuchsBau",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = c.onSurface,

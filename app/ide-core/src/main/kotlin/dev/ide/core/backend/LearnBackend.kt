@@ -88,7 +88,12 @@ internal class LearnBackend(
         log = { msg, t -> if (t != null) log.warn(msg, t) else log.info(msg) },
     )
 
-    private val tracks: List<LearnTrackDef> get() = catalogStore.catalog().tracks
+    private val brand = LearnBrand()
+
+    /** The catalog as this app shows it (see [LearnBrand]). */
+    private fun served(): LearnCatalogDef = brand.apply(catalogStore.catalog())
+
+    private val tracks: List<LearnTrackDef> get() = served().tracks
 
     /** Discussions and shared solutions; the same Supabase client as the catalog when it offers them. */
     private val community = LearnCommunityOps(
@@ -144,7 +149,7 @@ internal class LearnBackend(
 
     // The first call builds the bundled catalog and reads the downloaded one: off the caller's (UI) thread.
     override suspend fun catalog(): UiLearnCatalog = withContext(Dispatchers.Default) {
-        val c = catalogStore.catalog()
+        val c = served()
         val date = today()
         UiLearnCatalog(
             // A seasonal track is listed only in its window. Its lessons stay loadable and its badge stays
