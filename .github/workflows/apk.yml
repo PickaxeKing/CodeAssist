@@ -125,7 +125,7 @@ jobs:
       - name: Settings and translation tests
         if: ${{ !cancelled() }}
         run: >-
-          ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest'
+          ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest' --tests '*LearnBrandTest' --tests '*LearnContentTest'
           --continue --console=plain
 
       - name: Show texts without a German translation
