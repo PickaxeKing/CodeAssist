@@ -28,7 +28,8 @@ class BackendTextCoverageTest {
     private fun table(language: String): Path =
         Paths.get("../ide-ui-resources/src/commonMain/composeResources/files/i18n/backend-$language.json")
 
-    private val languages = listOf("ar", "es", "id", "ja", "pt", "ru", "zh")
+    /** Only German is packed (see `keptLanguageResources`); upstream's other tables are left as upstream has them. */
+    private val languages = listOf("de")
 
     @Test
     fun everyTableCoversEveryBackendString() {
@@ -52,12 +53,9 @@ class BackendTextCoverageTest {
         if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
-    /** German covers settings, templates and plugins; the Learn courses stay English, so only its markup is checked. */
-    private val partialLanguages = listOf("de")
-
     @Test
     fun translationsKeepTheirCodeAndMarkup() {
-        val broken = (languages + partialLanguages).filter { Files.isRegularFile(table(it)) }.flatMap { lang ->
+        val broken = languages.filter { Files.isRegularFile(table(it)) }.flatMap { lang ->
             val entries = BackendText.parse(String(Files.readAllBytes(table(lang)), Charsets.UTF_8)).entries
             entries.entries.mapNotNull { (en, tr) ->
                 val why = when {
@@ -103,6 +101,8 @@ class BackendTextCoverageTest {
         }
         // The layout checker's own checklist line (LearnLayoutCheck).
         add("renders cleanly")
+        // The courses stay English in German too, so the table is held to everything else.
+        out.clear()
 
         withTempDir("backend-text") { root ->
             val manager = ProjectManager.desktop(root.resolve("projects"))

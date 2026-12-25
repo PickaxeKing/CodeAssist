@@ -33,11 +33,11 @@ class EditorColorSchemeTest {
     @Test
     fun defaultSchemeReproducesTheShippedPalette() {
         val dark = resolve().toSyntaxColors()
-        // The values the editor was hardcoded to before schemes existed. If one of these moves, every
+        // FuchsBau's own palette in the dark (gold keywords, mint strings), upstream's in the light. If one of these moves, every
         // existing install's editor changes color on update, which is exactly the thing to be told about.
         assertEquals(Color(0xFFC7C8CF), dark.default)
-        assertEquals(Color(0xFFCD7EE0), dark.keyword)
-        assertEquals(Color(0xFF98C97A), dark.string)
+        assertEquals(Color(0xFFC9952B), dark.keyword)
+        assertEquals(Color(0xFF7FD1A8), dark.string)
         assertEquals(Color(0xFF61AFEF), dark.func)
         assertEquals(Color(0xFF4FC1A6), dark.composable)
         assertEquals(Color(0xFF82AAFF), dark.extension)
@@ -274,7 +274,7 @@ class EditorColorSchemeTest {
         // Removing rather than restoring would take the built-in out with the plugin that shadowed it, and
         // keywords would go uncolored and uneditable until the next launch.
         assertSame(original, ColorAttributes.byKey(ColorKeys.KEYWORD))
-        assertEquals(Color(0xFFCD7EE0), resolve().colorOf(ColorKeys.KEYWORD))
+        assertEquals(Color(0xFFC9952B), resolve().colorOf(ColorKeys.KEYWORD))
     }
 
     @Test
@@ -292,7 +292,7 @@ class EditorColorSchemeTest {
         } finally {
             second.dispose()
         }
-        assertEquals(Color(0xFFCD7EE0), resolve().colorOf(ColorKeys.KEYWORD))
+        assertEquals(Color(0xFFC9952B), resolve().colorOf(ColorKeys.KEYWORD))
     }
 
     @Test

@@ -112,6 +112,10 @@ jobs:
           ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest'
           --continue --console=plain
 
+      - name: Show texts without a German translation
+        if: ${{ failure() }}
+        run: cat app/ide-core/build/i18n/backend-de-missing.json || true
+
       - name: Interpreter tests
         if: ${{ !cancelled() }}
         run: ./gradlew :interp-core:test :interp-compose:desktopTest --continue --console=plain
