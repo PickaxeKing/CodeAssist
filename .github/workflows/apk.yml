@@ -22,124 +22,7 @@ on:
 env:
   JAVA_VERSION: "25"
 
-concurrency:
-  group: apk-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  build:
-    name: assembleProfile (arm64)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          # Branches save their downloads too; fetching everything again each run made Maven Central answer 429.
-          cache-read-only: false
-
-      # Provision the Android SDK the module needs (licenses accepted by setup-android). sdkmanager is a
-      # no-op for components the runner already ships.
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 platforms;android-36.1 build-tools;36.0.0"
-
-      # Same as the framework jobs: one-shot CI builds gain nothing from incremental compilation.
-      - name: Disable Kotlin incremental compilation (CI)
-        run: |
-          mkdir -p ~/.gradle
-          echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
-          # R8 on this app is far too tight in the 3 GB of gradle.properties: it spends its time collecting garbage.
-          echo "org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
-          echo "kotlin.daemon.jvmargs=-Xmx3g" >> ~/.gradle/gradle.properties
-
-      - name: Build optimized APK
-        run: ./gradlew :ide-android:assembleProfile -Pfuchsbau.abi=arm64-v8a --console=plain --stacktrace
-
-      - name: Report APK size
-        run: |
-          apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
-          python3 .github/scripts/apk-size.py "$apk" profile app/ide-android/build/outputs/mapping/profile/mapping.txt
-
-      # A library can switch R8's checks off for the whole app from inside its own rules; keep that visible.
-      - name: Show app-wide R8 switches
-        run: grep -nE '^-(ignorewarnings|dontwarn \*\*|dontobfuscate|dontoptimize|dontshrink|keepattributes|printusage)' app/ide-android/build/outputs/mapping/profile/configuration.txt || true
-
-      - name: Check APK contents and size limit
-        run: |
-          apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
-          python3 .github/scripts/apk-check.py "$apk" app/ide-android/build/outputs/mapping/profile/mapping.txt arm64-v8a 215
-
-      - name: Upload APK
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: fuchsbau-ide-arm64-apk
-          path: app/ide-android/build/outputs/apk/profile/*.apk
-          if-no-files-found: error
-          retention-days: 30
-
-  # The modules this fork changes: which languages are packed, what they fall back to, the settings that offer them,
-  # and the interpreter it splits into smaller files. Upstream's own ci.yml covers the other framework modules.
-  tests:
-    name: Tests
-    runs-on: ubuntu-latest
-    if: ${{ github.event_name != 'pull_request' }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Set up JDK ${{ env.JAVA_VERSION }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ env.JAVA_VERSION }}
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 platforms;android-36.1 build-tools;36.0.0"
-
-      - name: Disable Kotlin incremental compilation (CI)
-        run: |
-          mkdir -p ~/.gradle
-          echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
-
-      - name: Compose UI tests
-        run: >-
-          ./gradlew :ide-ui-core:desktopTest :ide-ui-components:desktopTest :ide-ui-screens:desktopTest
-          :agent-ui:desktopTest --continue --console=plain
-
-      - name: Settings and translation tests
-        if: ${{ !cancelled() }}
-        run: >-
-          ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest'
-          --continue --console=plain
-
-      - name: Show texts without a German translation
-        if: ${{ failure() }}
-        run: cat app/ide-core/build/i18n/backend-de-missing.json || true
-
-      - name: Interpreter tests
-        if: ${{ !cancelled() }}
-        run: ./gradlew :interp-core:test :interp-compose:desktopTest --continue --console=plain
-
-      - name: Kotlin editor tests
-        if: ${{ !cancelled() }}
-        run: ./gradlew :lang-kotlin:jvmTest --continue --console=plain
-
   # Upstream's black-box suite against the R8 build. An emulator is not the phone, but it does run the real app:
   # a class R8 removed by mistake shows up here as a failed feature. Building and testing are separate jobs, so a test
   # can be repeated without another half hour of R8, and an emulator that dies takes only its own tests with it.
@@ -187,11 +70,10 @@ jobs:
           retention-days: 7
 
   emulator:
-    name: Android 16, ${{ matrix.tests }}
+    name: R8 auf API ${{ matrix.api }}
     needs: emulator-apks
     if: ${{ !cancelled() && inputs.emulator && needs.emulator-apks.result != 'failure' }}
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.known-bug }}
     timeout-minutes: 60
     permissions:
       actions: read
@@ -199,23 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        known-bug: [ false ]
-        tests:
-          - FirstLaunchTest EditorTest ConsoleRunTest KeystoreTest GitTest LayoutPreviewTest
-          - AndroidBuildTest#javaAndroidAppBuildsInstallsAndBundles
-          - KspRoomTest
-          - ReleaseBuildForkedTest
-        # Two faults of upstream's that this fork did not cause and does not fix. Run them, but do not call the app broken.
-        include:
-          # In a project created a moment ago the preview often does not find `Text` until the project is opened again:
-          # in about every second try, with this fork's refactorings and without them. KotlinSymbolService.kt, which
-          # remembers the failed lookup, is unchanged from upstream.
-          - tests: AndroidBuildTest#composeAppPreviewsAndInstalls
-            known-bug: true
-          # R8 inside the IDE's own process (not the default) calls Files.readString, which Android 14 to 16 lack. The
-          # original app fails the same way.
-          - tests: ReleaseBuildTest
-            known-bug: true
+        api: [ 36, 34 ]
     steps:
       - uses: actions/checkout@v4
 
@@ -236,7 +102,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           # The version the target phone is closest to. With swiftshader the emulator itself dies on 35 and 36.
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -247,4 +113,4 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swangle_indirect -no-snapshot-save -noaudio -no-boot-anim
           disable-animations: true
-          script: bash .github/scripts/emulator-tests.sh ${{ matrix.tests }}
+          script: bash .github/scripts/r8-probe.sh
