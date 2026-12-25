@@ -10,7 +10,8 @@ import sys
 import zipfile
 
 apk, mapping, abi, limit = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]) * 1024 * 1024
-names = zipfile.ZipFile(apk).namelist()
+archive = zipfile.ZipFile(apk)
+names = archive.namelist()
 problems = []
 
 # What creating a project, completing code and building an APK on the device reads from the APK.
@@ -41,6 +42,13 @@ for n in names:
         problems.append(f"other ABI: {n}")
     if n.startswith("assets/audience_network"):
         problems.append(f"ad SDK file: {n}")
+
+# Upstream's servers; gradle.properties blanks them.
+servers = (b"lqlpkeummmmglikumotx", b"codeassist-judge.vercel.app", b"lucena-tyronscott.workers.dev")
+for n in names:
+    if "/" not in n and n.endswith(".dex"):
+        code = archive.read(n)
+        problems += [f"upstream server {s.decode()} in {n}" for s in servers if s in code]
 
 classes = set()
 with open(mapping, encoding="utf-8") as lines:

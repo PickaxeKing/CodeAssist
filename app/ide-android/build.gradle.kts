@@ -543,6 +543,9 @@ val bundleComposeDrawablesAsset = tasks.register<Copy>("bundleComposeDrawablesAs
     into(layout.buildDirectory.dir("compose-drawables-asset/composeResources/dev.ide.ui.generated.resources/drawable"))
 }
 
+/** The Cloudflare Worker that serves CodeAssist Free AI (see supabase/cloudflare/ai-proxy). */
+val DEFAULT_AI_PROXY_URL = "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
+
 android {
     namespace = "dev.ide.android"
     compileSdk = 36
@@ -577,11 +580,11 @@ android {
         // tables. An empty URL leaves both features wired but inert (analytics falls back to the no-op
         // service; the store falls back to the bundled catalog), so a fork can build with no endpoint.
         // Analytics collection still never happens without the user's explicit consent.
-        val defaultSupabaseUrl = ""
+        val defaultSupabaseUrl = "https://lqlpkeummmmglikumotx.supabase.co"
         val supabaseUrl = (findProperty("SUPABASE_URL") as String?) ?: System.getenv("SUPABASE_URL")
             ?: defaultSupabaseUrl
         val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SUPABASE_KEY")
-            ?: ""
+            ?: "sb_publishable_5T14bUAG6fOGz47kwYzG7A_25dj3ap4"
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
 
@@ -605,11 +608,11 @@ android {
         // thing that compiles and runs a submission. Blank leaves the tab readable and submitting
         // disabled, which is what a fork with no judge of its own should get.
         val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
-            ?: ""
+            ?: "https://codeassist-judge.vercel.app"
         buildConfigField("String", "JUDGE_URL", "\"$judgeUrl\"")
         // CodeAssist Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
         // Blank uses the Supabase function alone.
-        val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: ""
+        val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: DEFAULT_AI_PROXY_URL
         buildConfigField("String", "AI_PROXY_URL", "\"$aiProxyUrl\"")
 
         // Where the store's public files (project zips, screenshots, icons) are mirrored, in Cloudflare R2 (see
@@ -618,7 +621,7 @@ android {
         // (supabase/cloudflare/store-files), not the bucket's r2.dev address: Cloudflare rate-limits r2.dev, and a
         // throttled read falls back to Supabase, whose egress is what the mirror exists to save.
         val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
-            ?: ""
+            ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
         buildConfigField("String", "STORE_MEDIA_URL", "\"$storeMediaUrl\"")
 
     }
