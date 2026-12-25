@@ -15,7 +15,9 @@ import dev.ide.ui.HomeTab
 import dev.ide.ui.theme.CodeAssistTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
+import kotlin.test.assertTrue
 
 /**
  * The Explore feed keeps its place: across a switch to another home tab and back, and across the whole home
@@ -41,6 +43,25 @@ class HomeTabStateTest {
         learnContent = {},
         challengesContent = {},
     )
+
+    @Test
+    fun `without a challenge server the remembered challenges tab shows the projects`() {
+        var challengesShown = false
+        var projectsShown = false
+        scene {
+            HomeScreen(
+                tab = HomeTab.Challenges,
+                onSelectTab = {},
+                projectsContent = { projectsShown = true },
+                storeContent = {},
+                learnContent = {},
+                challengesContent = { challengesShown = true },
+                challenges = false,
+            )
+        }.use { scene -> settle(scene) }
+        assertTrue(projectsShown)
+        assertFalse(challengesShown)
+    }
 
     @Test
     fun `switching to another tab and back keeps the feed's scroll position`() {

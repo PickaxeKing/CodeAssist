@@ -931,6 +931,7 @@ private fun HomeRoute(app: CodeAssistAppState, state: IdeUiState, fileActions: F
         challengesContent = { ChallengeRoute(app, fileActions) },
         projectCount = projects.size,
         ai = rememberAiTab(app, state, fileActions),
+        challenges = app.backend.challenges.challengesAvailable(),
         sidebarFooter = {
             val unread by app.backend.notifications.unreadCount().collectAsState()
             HomeSidebarItem(

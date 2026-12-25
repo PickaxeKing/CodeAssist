@@ -105,17 +105,19 @@ fun HomeScreen(
     sidebarFooter: (@Composable ColumnScope.() -> Unit)? = null,
     /** The AI tab, when the agent contributes one: shown in the middle of the bar as its hero action. */
     ai: HomeAiTab? = null,
+    /** Whether the daily challenge has a server behind it; without one its tab could only say so, and is left out. */
+    challenges: Boolean = true,
 ) {
     val destinations = listOfNotNull(
         NavDestination(HomeTab.Projects.name, stringResource(Res.string.projects), CaSymbols.folderOpen),
         NavDestination(HomeTab.Store.name, stringResource(Res.string.home_store), CaSymbols.travelExplore),
         ai?.let { NavDestination(HomeTab.Ai.name, it.label, CaSymbols.forum, icon = it.icon, highlight = true) },
         NavDestination(HomeTab.Learn.name, stringResource(Res.string.home_learn), CaSymbols.school),
-        NavDestination(HomeTab.Challenges.name, stringResource(Res.string.home_challenges), CaSymbols.bolt),
+        if (challenges) NavDestination(HomeTab.Challenges.name, stringResource(Res.string.home_challenges), CaSymbols.bolt) else null,
     )
     // A remembered AI tab in a build (or a moment) without the agent shows Projects rather than nothing.
     @Suppress("NAME_SHADOWING")
-    val tab = if (tab == HomeTab.Ai && ai == null) HomeTab.Projects else tab
+    val tab = if ((tab == HomeTab.Ai && ai == null) || (tab == HomeTab.Challenges && !challenges)) HomeTab.Projects else tab
     // Matched against the entries rather than `valueOf`, which THROWS on an id that is not a tab name. The
     // navigation speaks in strings, so any id that does not round-trip (a destination another build
     // contributed, a tab this build no longer has) reaches here, and a tap must never be able to take the app
