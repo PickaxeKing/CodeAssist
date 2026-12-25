@@ -255,9 +255,9 @@
 # it is on again, and what it lists is written out here. All of it is desktop or server API that a bundled library
 # mentions on a path Android never takes, or an optional add-on of that library:
 #   java.awt / java.beans / java.lang.management  IntelliJ's RegExp dialogs, bundletool's image tools, Jackson
-#   java.net.http, jakarta.servlet                the MCP SDK's own HTTP transports (the app brings OkHttp)
+#   java.net.http, jakarta.servlet                the MCP SDK's own HTTP transports; the app has its own
 #   io.micrometer, reactor.blockhound             Reactor's optional context propagation and block detection
-#   org.graalvm.polyglot, org.joni, org.jcodings  networknt's optional regex engines (the JDK one is used)
+#   org.graalvm.polyglot, org.joni, org.jcodings  networknt's optional regex engines
 #   org.jaxen, org.kxml2, fleet.util              JDOM's XPath, a pull parser, a compile-time annotation
 -dontwarn java.awt.**
 -dontwarn java.beans.**
