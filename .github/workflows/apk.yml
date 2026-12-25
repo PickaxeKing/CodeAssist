@@ -10,6 +10,10 @@ on:
         description: "Also run the app on an emulator (create a project, complete code, build an APK)"
         type: boolean
         default: false
+      apks_from_run:
+        description: "With emulator: test the APKs an earlier run built (its run id) instead of building them again"
+        type: string
+        default: ""
 
 # Build the installable Android APK (:ide-android). Unlike the framework jobs, this needs the full
 # module set (CI_CORE_ONLY must stay unset) and the Android SDK; the runner's stock SDK plus the exact
@@ -137,12 +141,12 @@ jobs:
         run: ./gradlew :lang-kotlin:jvmTest --continue --console=plain
 
   # Upstream's black-box suite against the R8 build. An emulator is not the phone, but it does run the real app:
-  # a class R8 removed by mistake shows up here as a failed feature.
-  emulator:
-    name: Emulator (x86_64)
+  # a class R8 removed by mistake shows up here as a failed feature. Building and testing are separate jobs, so a test
+  # can be repeated without another half hour of R8, and an emulator that dies takes only its own tests with it.
+  emulator-apks:
+    name: Build for the emulator (x86_64)
     runs-on: ubuntu-latest
-    if: ${{ inputs.emulator }}
-    timeout-minutes: 120
+    if: ${{ inputs.emulator && inputs.apks_from_run == '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -170,24 +174,63 @@ jobs:
           echo "org.gradle.jvmargs=-Xmx7g -Dfile.encoding=UTF-8" >> ~/.gradle/gradle.properties
           echo "kotlin.daemon.jvmargs=-Xmx3g" >> ~/.gradle/gradle.properties
 
+      - name: Build the app and its test APK
+        run: ./gradlew :ide-android:assembleProfile :ide-android-e2e:assembleProfile -Pfuchsbau.abi=x86_64 --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-apks
+          path: |
+            app/ide-android/build/outputs/apk/profile/*.apk
+            app/ide-android-e2e/build/outputs/apk/profile/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  emulator:
+    name: Android ${{ matrix.api }}, ${{ matrix.tests }}
+    needs: emulator-apks
+    if: ${{ !cancelled() && inputs.emulator && needs.emulator-apks.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [ 36 ]
+        tests:
+          - FirstLaunchTest EditorTest ConsoleRunTest KeystoreTest GitTest LayoutPreviewTest
+          - AndroidBuildTest
+          - KspRoomTest
+          # Not on 34: Android 14 lacks Files.readString, which the in-app R8 calls, so a user's shrunk release build
+          # fails there in the original app as well.
+          - ReleaseBuildTest
+        include:
+          - api: 34
+            tests: AndroidBuildTest
+          - api: 34
+            tests: KspRoomTest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-apks
+          path: app
+          run-id: ${{ inputs.apks_from_run || github.run_id }}
+          github-token: ${{ github.token }}
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
-      # Built before the emulator starts: R8 and the emulator together do not fit into the runner's memory.
-      - name: Build the app and its test APK
-        run: |
-          ./gradlew :ide-android:assembleProfile :ide-android-e2e:assembleProfile -Pfuchsbau.abi=x86_64 --console=plain
-          ./gradlew --stop
-
       - name: Create projects, complete code, build APKs
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          # Not 34: Android 14 lacks Files.readString, which the in-app R8 calls, so a user's shrunk release build fails
-          # there in the original app as well.
-          api-level: 36
+          api-level: ${{ matrix.api }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -198,4 +241,4 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -no-boot-anim
           disable-animations: true
-          script: bash .github/scripts/emulator-tests.sh FirstLaunchTest EditorTest ConsoleRunTest AndroidBuildTest KspRoomTest KeystoreTest GitTest LayoutPreviewTest ReleaseBuildTest
+          script: bash .github/scripts/emulator-tests.sh ${{ matrix.tests }}
