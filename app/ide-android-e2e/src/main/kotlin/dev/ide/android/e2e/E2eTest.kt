@@ -164,7 +164,7 @@ abstract class E2eTest {
         fun copyTook(): Boolean {
             writeThroughProvider(staged, target)
             if (entries.keys.all { it in readNow(target) }) return true
-            shell("cp ${staged.absolutePath} $target")
+            shell("cp ${direct(staged.absolutePath)} ${direct(target)}")
             return entries.keys.all { it in readNow(target) }
         }
         check(copyTook() || poll(30_000, 1_000) { copyTook().takeIf { it } } == true) { "seeding $target did not take" }
