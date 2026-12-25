@@ -174,7 +174,9 @@ androidx-window = { module = "androidx.window:window", version = "1.5.0" }
 androidx-core = { module = "androidx.core:core", version.ref = "androidxCore" }
 # WorkManager, for the check that shows a reminder to come back when the app is not running. Already in the APK
 # at this version (the ads SDK brings it); declared so the app's own code may use it.
-androidx-work-runtime = { module = "androidx.work:work-runtime", version = "2.7.0" }
+# FuchsBau: upstream names 2.7.0 and gets a newer one through its ad SDKs. On its own 2.7.0 brings Room 2.2, whose keep
+# rules predate R8's full mode: the constructor of WorkManager's database is dropped and the app dies at launch.
+androidx-work-runtime = { module = "androidx.work:work-runtime", version = "2.10.1" }
 androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "androidxFragment" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "androidxProfileInstaller" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }

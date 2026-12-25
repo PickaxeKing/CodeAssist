@@ -220,6 +220,11 @@
 # fallback), and the JNA classes the kept Eclipse code references are retained
 # anyway — so the ~1.4k removed JNA classes are dead weight on-device.
 
+# WorkManager (the reminders) creates its Room database and its input mergers by name, through their no-argument
+# constructors. Newer versions say so in their own rules; kept here too, because losing it is a crash at launch.
+-keep class * extends androidx.room.RoomDatabase { void <init>(); }
+-keep class * extends androidx.work.InputMerger { void <init>(); }
+
 # --- The toolchains reference many optional deps that aren't on the runtime
 #     classpath; we keep those packages wholesale, so silence the missing-class
 #     noise from within them (real removals still show in the size delta). ----
