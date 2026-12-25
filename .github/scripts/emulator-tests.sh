@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
-# Install the profile APK and its test APK on the attached device and run the named test classes (or Class#method) one by one, so one
-# failure does not hide the next. Prints a "TEST <class> <result>" line each and, for a failure, what was on screen.
+# Install the profile APK and its test APK on the attached device and run the named test classes (or Class#method) one by
+# one, so one failure does not hide the next. Prints a "TEST <class> <result>" line each and, for a failure, what was on screen.
 set -u
 app=de.fuchsbau.ide
 out=/sdcard/Android/media/dev.ide.android.e2e/e2e
 alive() { timeout 20 adb shell true 2>/dev/null; }
 
-# The tests read files the app keeps to itself (mode 600), through the app's documents provider. On Android 14 the shell
-# lacks the permission for that and has to be root; from 15 on it must not be, a root write there takes shared storage down.
-as_root() {
-  [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 35 ] && return
-  timeout 60 adb root; timeout 60 adb wait-for-device
-}
+# The tests read files the app keeps to itself (mode 600). Up to Android 16 only root gets at those: the detour through
+# the app's documents provider needs a permission the shell does not have there.
+as_root() { timeout 60 adb root; timeout 60 adb wait-for-device; }
 
 # The emulator (not the app) sometimes dies under software rendering. That says nothing about the app, so it is started
 # again on the same virtual device and the test repeated.

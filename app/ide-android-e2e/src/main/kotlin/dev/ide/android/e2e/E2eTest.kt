@@ -205,8 +205,8 @@ abstract class E2eTest {
         check(shell("ls $path").trim() == path) { "$path doesn't exist; only overwrite files the app created" }
         val staged = File(instrumentation.context.externalMediaDirs.first().apply { mkdirs() }, "staged-${path.hashCode()}")
         staged.writeText(text)
-        shell("cp ${staged.absolutePath} $path")
-        if (shell("cat $path") == text) return
+        shell("cp ${direct(staged.absolutePath)} ${direct(path)}")
+        if (shell("cat ${direct(path)}") == text) return
         // Owner-only file (see readNow): have the app write it, through its documents provider. `content write`
         // takes the bytes on stdin and executeShellCommand has no redirection, so the command goes in a script.
         writeThroughProvider(staged, path)
@@ -225,7 +225,17 @@ abstract class E2eTest {
      * provider (document id = absolute path) still serves it to the shell.
      */
     fun readNow(path: String): String =
-        shell("cat $path").ifBlank { shell("content read --uri ${documentUri(path)}") }
+        shell("cat ${direct(path)}").ifBlank { shell("content read --uri ${documentUri(path)}") }
+
+    /**
+     * [path] as a root shell should touch it: in the file system below shared storage. Root reads an owner-only file
+     * there, and a root `cp` through /sdcard aborts the storage daemon on Android 15 and later. Unchanged for the
+     * normal shell, which cannot see that directory.
+     */
+    private fun direct(path: String): String =
+        if (rootShell) path.replaceFirst(Regex("^(/sdcard|/storage/emulated/0)/"), "/data/media/0/") else path
+
+    private val rootShell: Boolean by lazy { shell("id -u").trim() == "0" }
 
     private fun documentUri(path: String): String =
         "content://$APP.documents/document/" + android.net.Uri.encode(path.replaceFirst("/sdcard/", "/storage/emulated/0/"))
