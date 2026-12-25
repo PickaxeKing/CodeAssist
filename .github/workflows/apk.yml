@@ -73,10 +73,10 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # What this fork changes in the UI modules: which languages are packed, what they fall back to, and the
-  # settings that offer them. Upstream's own ci.yml covers the framework modules.
+  # The modules this fork changes: which languages are packed, what they fall back to, the settings that offer them,
+  # and the interpreter it splits into smaller files. Upstream's own ci.yml covers the other framework modules.
   tests:
-    name: UI and language tests
+    name: Tests
     runs-on: ubuntu-latest
     if: ${{ github.event_name != 'pull_request' }}
     steps:
@@ -111,6 +111,10 @@ jobs:
         run: >-
           ./gradlew :ide-core:test --tests '*LanguageSettingsTest' --tests '*BackendTextCoverageTest'
           --continue --console=plain
+
+      - name: Interpreter tests
+        if: ${{ !cancelled() }}
+        run: ./gradlew :interp-core:test :interp-compose:desktopTest --continue --console=plain
 
   # Upstream's black-box suite against the R8 build. An emulator is not the phone, but it does run the real app:
   # a class R8 removed by mistake shows up here as a failed feature.
