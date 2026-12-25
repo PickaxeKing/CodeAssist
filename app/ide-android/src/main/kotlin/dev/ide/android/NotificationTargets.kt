@@ -6,8 +6,7 @@ import dev.ide.ui.backend.UiNotificationTarget
 
 /**
  * One spelling of a [UiNotificationTarget] as a (type, id) pair, shared by everything on Android that carries
- * a target outside the engine: the push payload (`targetType`/`targetId`, the server's names), the parked
- * pushes in [PendingPushes], and the intent a tray entry opens the app with.
+ * a target outside the engine: the intent a tray entry opens the app with.
  */
 internal object NotificationTargets {
 

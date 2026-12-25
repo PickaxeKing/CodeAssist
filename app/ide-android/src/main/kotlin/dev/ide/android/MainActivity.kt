@@ -33,23 +33,15 @@ import dev.ide.android.preview.SurfaceComposer
 import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * How long after the engine comes up the Ads SDK starts. Long enough to clear the launch work that matters
- * (the first composition, the project reopen and the editor's first frames), short enough that an ad slot on
- * the first screen fills while the user is still on it.
- */
-private const val ADS_STARTUP_DELAY_MS = 5_000L
-
-/**
  * The Android host. Bootstraps the real on-device engine ([AndroidIde]) off the main thread, then renders the
  * shared Compose IDE UI ([CodeAssistApp]) over the resulting [IdeBackend] — the same path the desktop runs.
  * The SAF/FileProvider plumbing lives in [AndroidFileOps]; the small host helpers (splash, "Save As" contract,
- * ad init, source-root search) in AndroidHostUi. This activity is just lifecycle + the Compose host + the SAF
+ * source-root search) in AndroidHostUi. This activity is just lifecycle + the Compose host + the SAF
  * launchers (which must be remembered in composition). A splash shows while the engine starts.
  */
 open class MainActivity : ComponentActivity() {
@@ -75,13 +67,10 @@ open class MainActivity : ComponentActivity() {
     /** Android file/SAF/FileProvider plumbing (byte-level import / share / export / install / reveal). */
     private val fileOps by lazy { AndroidFileOps(this) }
 
-    /** UMP consent flow (gathers ad consent before AdMob init; drives the "Manage ad consent" Settings entry). */
-    private val adConsent by lazy { AdConsentManager(this) }
-
     @OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
     private fun shareResourceContext() = org.jetbrains.compose.resources.setResourceReaderAndroidContext(applicationContext)
 
-    /** True in the plugin sandbox's process: a throwaway IDE for a plugin build, with no ads. */
+    /** True in the plugin sandbox's process: a throwaway IDE for a plugin build. */
     private val inSandbox by lazy { dev.ide.android.plugins.SandboxProcess.isSandbox(this) }
 
     /**
@@ -111,9 +100,6 @@ open class MainActivity : ComponentActivity() {
     /** Whether the user has a project open in the editor, as the shared UI reports it. A source file handed in
      *  by "Open with" goes into that project, and waits while there is none. */
     private val projectOpen = mutableStateOf(false)
-
-    /** Whether the UMP consent flow has settled (success or failure). Ads wait for it, see [ADS_STARTUP_DELAY_MS]. */
-    private val adConsentResolved = mutableStateOf(false)
 
     /** Where the system splash put its icon, once it hands over (API 31+); see [handOverSplash]. */
     private val splashIcon = mutableStateOf<SplashIcon?>(null)
@@ -161,19 +147,6 @@ open class MainActivity : ComponentActivity() {
         if (!takeAuthRedirect(intent) && !takeStoreLink(intent) && !takeMatchLink(intent) && !takeAgentReturn(intent) && !takeNotificationTap(intent)) {
             inbound.value = extractStream(intent)
         }
-        // Gather UMP consent BEFORE initializing the Ads SDK (mediation + EEA/UK requirement). Failure resolves
-        // too, so a consent hiccup never blocks the IDE. The SDK itself starts later, once launch has settled
-        // (see the LaunchedEffect below the ad host).
-        // The plugin sandbox (this activity's subclass, in its own process) shows no ads, so it asks for no
-        // ad consent either.
-        // The consent SDK reads its preferences file when it is first asked (measured with StrictMode on the
-        // main thread here): it is asked on a thread of its own, and the flow starts on main once that is done.
-        if (!inSandbox) Thread({
-            val consent = adConsent
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed) consent.gather(this) { adConsentResolved.value = true }
-            }
-        }, "ad-consent").apply { isDaemon = true }.start()
 
         setContent {
             var backend by remember { mutableStateOf<IdeBackend?>(null) }
@@ -354,37 +327,6 @@ open class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Android advertising bridge (native ads via AdMob + mediation). The consent hooks drive the
-            // Settings "Manage ad consent" entry (UMP privacy options) and reopen the form on request.
-            val adHost = remember {
-                AndroidAdHost(
-                    privacyOptionsRequiredProvider = { adConsent.privacyOptionsRequired },
-                    onShowPrivacyOptions = { adConsent.showPrivacyOptions(this@MainActivity) },
-                    // The full-screen build interstitial needs the foreground Activity to show().
-                    activityProvider = { this@MainActivity },
-                    // `lastUpdateTime` changes on a fresh install and on every update, and is identical across
-                    // launches in between — the shared AdController turns ads back on once per new value.
-                    installStamp = runCatching {
-                        packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString()
-                    }.getOrNull(),
-                )
-            }
-            // Pooled native ads hold this Activity's context; destroy them with it.
-            DisposableEffect(adHost) { onDispose { adHost.close() } }
-            // Start the Ads SDK only after the engine is up and launch has had time to settle. Initializing it
-            // and loading the first ad stand up a WebView and run SDK work on the main thread, about a second of
-            // dropped frames that used to land exactly while the project was opening. Slots shown before this
-            // wait (see AndroidAdHost.start); one that is gone by then never requests.
-            val engineUp = backend != null
-            LaunchedEffect(engineUp, adConsentResolved.value) {
-                if (!engineUp || !adConsentResolved.value || inSandbox) return@LaunchedEffect
-                delay(ADS_STARTUP_DELAY_MS)
-                // Off the main thread, as the SDK asks: initialize() loads WebView classes and builds package
-                // contexts synchronously before its async part, and that stall showed up in ANR reports.
-                if (adConsent.canRequestAds) withContext(Dispatchers.IO) { initAds(applicationContext) }
-                adHost.start()
-            }
-
             // A `.caproj` package or a `.zip` handed in via "Open with" goes to project import (a package's preview,
             // or the project inside the zip); any other inbound file is copied into the open project's first
             // source root. With no project open it waits for one (said once): a project closed behind Home is
@@ -445,7 +387,6 @@ open class MainActivity : ComponentActivity() {
                     CodeAssistApp(
                         b,
                         fileActions = fileActions,
-                        adHost = adHost,
                         composePreviewHost = previewHost,
                         importPackagePath = importPackagePath,
                         openStoreItemId = storeLink.value,

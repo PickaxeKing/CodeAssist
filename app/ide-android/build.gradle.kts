@@ -24,13 +24,6 @@ plugins {
     // ALL — see buildSrc dev.ide.build.kotlinc). No-op until the device spike (KotlinCompilerArtSpikeTest)
     // discovers the first breakage and a pass is added to ArtPatchPasses.
     id("dev.ide.kotlinc-art")
-    // Firebase, for push notifications. Declared but NOT applied here: the plugin fails the build when
-    // google-services.json is missing, and a contributor cloning this repo has no reason to hold our
-    // Firebase config. It is applied below only when that file exists; with it absent FirebaseApp never
-    // initializes and the push code stays dormant, which the messaging service checks for rather than
-    // assuming. (`file(...)` is not callable inside a `plugins` block, which is the other reason this is
-    // two steps.)
-    alias(libs.plugins.google.services) apply false
 }
 
 // firebase-common:22 depends on androidx.datastore, which drags in kotlin-parcelize-runtime and with it the
@@ -53,14 +46,6 @@ configurations.matching {
     // exactly what happened on the first attempt.
     exclude(group = "org.jetbrains.kotlin", module = "kotlin-parcelize-runtime")
     exclude(group = "org.jetbrains.kotlin", module = "kotlin-android-extensions-runtime")
-}
-
-// See the note in `plugins`: push is configured only in a checkout that has the Firebase config.
-val hasFirebaseConfig = file("google-services.json").exists()
-if (hasFirebaseConfig) {
-    apply(plugin = "com.google.gms.google-services")
-} else {
-    logger.lifecycle("ide-android: no google-services.json — building without push notifications.")
 }
 
 // --- kotlin-stdlib asset (on-device Kotlin-compiler spike) ---------------------------------------
@@ -558,83 +543,6 @@ val bundleComposeDrawablesAsset = tasks.register<Copy>("bundleComposeDrawablesAs
     into(layout.buildDirectory.dir("compose-drawables-asset/composeResources/dev.ide.ui.generated.resources/drawable"))
 }
 
-// --- AdMob ids (debug/profile = Google TEST ids; release = the ids you supply) -------------------
-// Debug + profile builds ALWAYS use Google's TEST ids: test ads are non-billable and safe to click during
-// development, so there's no risk of an invalid-traffic ban. The release build uses real ids only when they are
-// supplied from OUTSIDE the repository, and no real id is written in this file: traffic from somebody else's
-// build of this code on the upstream ad units counts as invalid traffic against the upstream AdMob account.
-// Each id is looked up, in order, in `ads.properties` (gitignored, at the repo root, see ads.properties.example),
-// then a Gradle property (-PADMOB_APP_ID=...), then an env var of the same name. With none of them a release
-// falls back to Google's test ids (or to blank, where blank means "off"), so a fork builds with AdMob
-// unconfigured; `requireRealAdsInSignedRelease` below stops such a build from being SIGNED by accident.
-// The App id reaches the manifest through the `admobAppId` placeholder; the unit ids are BuildConfig fields
-// AndroidAdHost reads. One native ad unit serves every placement that has no unit of its own (see below).
-/** The Cloudflare Worker that serves CodeAssist Free AI (see supabase/cloudflare/ai-proxy). */
-val DEFAULT_AI_PROXY_URL = "https://codeassist-ai-proxy.lucena-tyronscott.workers.dev"
-
-val adsProperties = Properties().apply {
-    val f = rootProject.file("ads.properties")
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-/** The ad id called [name]: ads.properties, then -P[name], then the env var [name], else [fallback]. */
-fun adId(name: String, fallback: String): String =
-    (adsProperties.getProperty(name) ?: (findProperty(name) as String?) ?: System.getenv(name))?.trim() ?: fallback
-
-val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
-val testAdmobNativeUnitId = "ca-app-pub-3940256099942544/2247696110"
-// Google's TEST interstitial unit — the full-screen "long build" ad (AndroidAdHost.showBuildInterstitial).
-val testAdmobInterstitialUnitId = "ca-app-pub-3940256099942544/1033173712"
-val realAdmobAppId = adId("ADMOB_APP_ID", testAdmobAppId)
-val realAdmobNativeUnitId = adId("ADMOB_NATIVE_UNIT_ID", testAdmobNativeUnitId)
-val realAdmobInterstitialUnitId = adId("ADMOB_INTERSTITIAL_UNIT_ID", testAdmobInterstitialUnitId)
-// Rewarded ads: the one ad a user asks for, in exchange for CodeAssist Free AI points. Google's TEST rewarded unit
-// for non-shipping builds. The real unit's server-side verification callback is the `ai-reward` Supabase function,
-// which is what credits the points; a fork pointing at its own AdMob account must set up the same callback. Left
-// unset it is blank in release, which hides the "watch an ad" button: the test unit never calls that server, so
-// showing it would have people watch an ad for nothing.
-val testAdmobRewardedUnitId = "ca-app-pub-3940256099942544/5224354917"
-val realAdmobRewardedUnitId = adId("ADMOB_REWARDED_UNIT_ID", "")
-// Google's TEST adaptive-banner unit, used by debug/profile for both banner uses below.
-val testAdmobBannerUnitId = "ca-app-pub-3940256099942544/9214589741"
-// The banner units. A blank one turns that banner off in release: AndroidAdHost then shows nothing where it would
-// go. ADMOB_BANNER_UNIT_ID is the banner a native slot falls back to when no native ad fills;
-// ADMOB_BUILD_BANNER_UNIT_ID is the console-footer banner while a build runs, and falls back to the first one
-// when left blank.
-val realAdmobBannerUnitId = adId("ADMOB_BANNER_UNIT_ID", testAdmobBannerUnitId)
-val realAdmobBuildBannerUnitId = adId("ADMOB_BUILD_BANNER_UNIT_ID", "")
-// Per-placement native units, keyed by AdPlacement name, so the AdMob report splits native earnings by screen.
-// A placement left unset falls back to the shared native unit above, and several placements may share one
-// unit. Each is ADMOB_NATIVE_UNIT_<PLACEMENT>, supplied like the ids above. Reaches AndroidAdHost as
-// AD_NATIVE_UNIT_IDS, `PLACEMENT=unit` pairs joined by `;`.
-val realAdmobNativeUnitsByPlacement = listOf(
-    "STORE", "STORE_ITEM", "PROJECTS", "LEARN", "CHALLENGE", "BUILD_CONSOLE", "RUN_RESULT", "SDK_MANAGER",
-    "SETTINGS", "SIDEBAR",
-).associateWith { placement -> adId("ADMOB_NATIVE_UNIT_$placement", "") }
-    .filterValues { it.isNotBlank() }.entries.joinToString(";") { "${it.key}=${it.value}" }
-
-// A release signed with a configured keystore is one somebody means to publish, and it must not go out with
-// Google's test ads in it: they earn nothing and a production app serving them breaks AdMob policy. So such a
-// build fails here, before the long compile, when the ids were not supplied. A build that really wants test ads
-// in a signed release (a fork with no AdMob account) says so with -Pcodeassist.testAdsInRelease=true.
-val requireRealAdsInSignedRelease = Regex("(assemble|bundle|package)Release(Bundle)?")
-gradle.taskGraph.whenReady {
-    val shipping = allTasks.any { it.project == project && requireRealAdsInSignedRelease.matches(it.name) }
-    if (!shipping || android.signingConfigs.findByName("release") == null) return@whenReady
-    if (providers.gradleProperty("codeassist.testAdsInRelease").orNull == "true") return@whenReady
-    val missing = buildList {
-        if (realAdmobAppId == testAdmobAppId) add("ADMOB_APP_ID")
-        if (realAdmobNativeUnitId == testAdmobNativeUnitId) add("ADMOB_NATIVE_UNIT_ID")
-        if (realAdmobInterstitialUnitId == testAdmobInterstitialUnitId) add("ADMOB_INTERSTITIAL_UNIT_ID")
-        if (realAdmobBannerUnitId == testAdmobBannerUnitId) add("ADMOB_BANNER_UNIT_ID")
-        if (realAdmobRewardedUnitId.isBlank()) add("ADMOB_REWARDED_UNIT_ID")
-    }
-    if (missing.isNotEmpty()) throw GradleException(
-        "This signed release has no real AdMob id for: ${missing.joinToString()}. Put them in ads.properties at " +
-            "the repo root (see ads.properties.example), or pass -Pcodeassist.testAdsInRelease=true to ship " +
-            "Google's test ads on purpose."
-    )
-}
-
 android {
     namespace = "dev.ide.android"
     compileSdk = 36
@@ -692,27 +600,16 @@ android {
             } else ""
         buildConfigField("String", "ANALYTICS_SIGNERS", "\"$analyticsSigners\"")
 
-        // The Google Cloud project NUMBER linked to the app in Play Console, for Play Integrity (see
-        // PlayIntegrityAttestor and supabase/functions/attest). The app asks Play to state which package and
-        // signing certificate it is, and the backend records the answer: that is how it tells an official build
-        // from a modified one. Not a secret, and it is useless without the backend's service account. Blank
-        // turns the check off, which is what a build pointed at its own endpoint gets unless it sets one.
-        val defaultPlayIntegrityProject = ""
-        val playIntegrityProject = (findProperty("PLAY_INTEGRITY_PROJECT") as String?)
-            ?: System.getenv("PLAY_INTEGRITY_PROJECT")
-            ?: if (supabaseUrl == defaultSupabaseUrl) defaultPlayIntegrityProject else ""
-        buildConfigField("String", "PLAY_INTEGRITY_PROJECT", "\"${playIntegrityProject.trim()}\"")
-
         // Where the daily-challenge judge is deployed. Separate from the Supabase pair because it is a
         // separate service: Supabase holds the problems and the leaderboard, and the judge is the only
         // thing that compiles and runs a submission. Blank leaves the tab readable and submitting
         // disabled, which is what a fork with no judge of its own should get.
         val judgeUrl = (findProperty("JUDGE_URL") as String?) ?: System.getenv("JUDGE_URL")
-            ?: "https://codeassist-judge.vercel.app"
+            ?: ""
         buildConfigField("String", "JUDGE_URL", "\"$judgeUrl\"")
         // CodeAssist Free AI's primary proxy (a Cloudflare Worker); the Supabase `ai-proxy` function is its fallback.
         // Blank uses the Supabase function alone.
-        val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: DEFAULT_AI_PROXY_URL
+        val aiProxyUrl = (findProperty("AI_PROXY_URL") as String?) ?: System.getenv("AI_PROXY_URL") ?: ""
         buildConfigField("String", "AI_PROXY_URL", "\"$aiProxyUrl\"")
 
         // Where the store's public files (project zips, screenshots, icons) are mirrored, in Cloudflare R2 (see
@@ -721,33 +618,9 @@ android {
         // (supabase/cloudflare/store-files), not the bucket's r2.dev address: Cloudflare rate-limits r2.dev, and a
         // throttled read falls back to Supabase, whose egress is what the mirror exists to save.
         val storeMediaUrl = (findProperty("STORE_MEDIA_URL") as String?) ?: System.getenv("STORE_MEDIA_URL")
-            ?: "https://codeassist-store-files.lucena-tyronscott.workers.dev"
+            ?: ""
         buildConfigField("String", "STORE_MEDIA_URL", "\"$storeMediaUrl\"")
 
-        // AdMob defaults = Google TEST ids. Debug inherits these as-is; `release` overrides to the real ids
-        // below, and `profile` (a local perf build) is forced back to test. The App id reaches the manifest
-        // via ${admobAppId}; the native ad-unit id is read from BuildConfig by AndroidAdHost.
-        // -PREAL_REWARDED_ADS=true: debug only, for testing the CodeAssist Free AI reward loop end to end. Google's
-        // TEST rewarded unit never calls the `ai-reward` server, so with it a watched ad credits nothing. This swaps
-        // in the real app id + real rewarded unit (the other units stay Google's test ones). Use it ONLY on an
-        // emulator or a device registered as an AdMob test device, which get test ads from the real unit.
-        // -PREAL_ADS=true: debug only, EVERY unit real (app id included), for checking mediation with the Ad
-        // Inspector (Settings > Privacy & Data in a debug build). Google's test units have no mediation group, so
-        // without this the inspector shows nothing of Unity/Meta/Pangle/Mintegral. Same rule: emulator or a
-        // registered AdMob test device only.
-        val realAdsForTesting = (findProperty("REAL_ADS") as String?) == "true"
-        val realRewardedForTesting = realAdsForTesting || (findProperty("REAL_REWARDED_ADS") as String?) == "true"
-        manifestPlaceholders["admobAppId"] = if (realRewardedForTesting) realAdmobAppId else testAdmobAppId
-        fun unit(test: String, real: String) = "\"${if (realAdsForTesting) real else test}\""
-        buildConfigField("String", "AD_NATIVE_UNIT_ID", unit(testAdmobNativeUnitId, realAdmobNativeUnitId))
-        buildConfigField("String", "AD_INTERSTITIAL_UNIT_ID", unit(testAdmobInterstitialUnitId, realAdmobInterstitialUnitId))
-        buildConfigField(
-            "String", "AD_REWARDED_UNIT_ID",
-            "\"${if (realRewardedForTesting) realAdmobRewardedUnitId else testAdmobRewardedUnitId}\"",
-        )
-        buildConfigField("String", "AD_NATIVE_UNIT_IDS", unit("", realAdmobNativeUnitsByPlacement))
-        buildConfigField("String", "AD_BANNER_UNIT_ID", unit(testAdmobBannerUnitId, realAdmobBannerUnitId))
-        buildConfigField("String", "AD_BUILD_BANNER_UNIT_ID", unit(testAdmobBannerUnitId, realAdmobBuildBannerUnitId))
     }
 
     buildFeatures {
@@ -825,14 +698,6 @@ android {
             isShrinkResources = false // code is the bulk; resources are reached by name from user projects
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
-            // The shipped build serves the AdMob ids supplied from outside the repo (test ids if none were).
-            manifestPlaceholders["admobAppId"] = realAdmobAppId
-            buildConfigField("String", "AD_NATIVE_UNIT_ID", "\"$realAdmobNativeUnitId\"")
-            buildConfigField("String", "AD_INTERSTITIAL_UNIT_ID", "\"$realAdmobInterstitialUnitId\"")
-            buildConfigField("String", "AD_REWARDED_UNIT_ID", "\"$realAdmobRewardedUnitId\"")
-            buildConfigField("String", "AD_NATIVE_UNIT_IDS", "\"$realAdmobNativeUnitsByPlacement\"")
-            buildConfigField("String", "AD_BANNER_UNIT_ID", "\"$realAdmobBannerUnitId\"")
-            buildConfigField("String", "AD_BUILD_BANNER_UNIT_ID", "\"$realAdmobBuildBannerUnitId\"")
         }
         // A release-like, non-debuggable build that's still installable locally (signed with the debug key).
         // Use this — never `debug` — to judge runtime/typing/recomposition performance: a `debuggable` app
@@ -849,15 +714,6 @@ android {
             // Lets the shell attach simpleperf, Perfetto heap/CPU profiling and `am profile` to this
             // non-debuggable build without the debuggable slowdown.
             isProfileable = true
-            // This build is for on-device perf testing, so keep TEST ads (initWith(release) copied the real
-            // ids — undo that) — a tester must never click a live ad.
-            manifestPlaceholders["admobAppId"] = testAdmobAppId
-            buildConfigField("String", "AD_NATIVE_UNIT_ID", "\"$testAdmobNativeUnitId\"")
-            buildConfigField("String", "AD_INTERSTITIAL_UNIT_ID", "\"$testAdmobInterstitialUnitId\"")
-            buildConfigField("String", "AD_REWARDED_UNIT_ID", "\"$testAdmobRewardedUnitId\"")
-            buildConfigField("String", "AD_NATIVE_UNIT_IDS", "\"\"")
-            buildConfigField("String", "AD_BANNER_UNIT_ID", "\"$testAdmobBannerUnitId\"")
-            buildConfigField("String", "AD_BUILD_BANNER_UNIT_ID", "\"$testAdmobBannerUnitId\"")
         }
     }
 
@@ -1299,38 +1155,6 @@ dependencies {
     implementation(compose.material3)
     implementation(compose.ui)
     implementation(libs.androidx.activity.compose)
-    // AdMob native ads (Android launcher only), rendered through the AdHost seam. The ads SDK and the mediation
-    // network SDKs run on protobuf LITE, which they get: bundletool's full protobuf is relocated (:art-compat).
-    // FCM, for push notifications. Present unconditionally so the messaging code compiles in every
-    // checkout; without google-services.json the SDK has no project to talk to and stays dormant, which
-    // is exactly what a contributor's build should do.
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.messaging)
-
-    // Play Integrity: the token the backend's `attest` function decodes (PlayIntegrityAttestor).
-    implementation(libs.play.integrity)
-    implementation(libs.play.services.ads)
-    // Play services (ads, base, basement) still declare androidx.fragment 1.0/1.1, which Play Console flags as
-    // an outdated SDK. Nothing here uses fragments; this only lifts the resolved version.
-    implementation(libs.androidx.fragment)
-    // UMP/GDPR consent (User Messaging Platform). Gathered on launch BEFORE MobileAds.initialize, so EEA/UK
-    // users see a certified consent form and personalized-ad fill isn't blocked. See AdConsentManager.
-    implementation(libs.user.messaging.platform)
-    // AdMob mediation adapters — Meta / Pangle / Mintegral bid against AdMob to fill the same NATIVE slots
-    // (higher eCPM via competition; no new placements). Only native-capable networks are wired. Each pulls its
-    // network SDK transitively; their SDKs may add transitive collisions that only surface at dex time — so a full assemble must be re-verified
-    // when bumping these. Console-side mediation groups + per-network onboarding are configured in AdMob.
-    implementation(libs.admob.mediation.meta)
-    implementation(libs.admob.mediation.pangle)
-    implementation(libs.admob.mediation.mintegral)
-    // Unity Ads: banner + interstitial demand only (it has no native format). Its SDK needs protobuf lite
-    // (protobuf-kotlin-lite -> protobuf-javalite): against full protobuf its classes fail ART verification and
-    // it never bids.
-    implementation(libs.admob.mediation.unity)
-    implementation(libs.unity.ads)
-    // AppLovin: interstitial + rewarded demand only (no native since its adapter 9.14.4.0). It does nothing
-    // until AppLovin is added as a bidding source in AdMob and mapped to those units with the account's SDK key.
-    implementation(libs.admob.mediation.applovin)
     // FileProvider (androidx.core.content.FileProvider) — hands other apps content:// URIs to our
     // app-private project files for Share / "Open with", and grants read access on inbound intents.
     implementation(libs.androidx.core)

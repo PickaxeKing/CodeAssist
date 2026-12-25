@@ -404,14 +404,8 @@ object AndroidIde {
             undo.add(packages::unregister)
             packages.register()
         }
-        // Notifications that arrived by push while no engine existed (see CodeAssistMessagingService).
+        // Reminders raised while no engine existed (see PendingPushes).
         runCatching { backend.adoptHostNotifications(PendingPushes.drain(appContext)) }
-        // Register this device for push. Off the main thread and best-effort: a launch that cannot reach
-        // the backend is simply not push-reachable until the next one, and nothing the user is doing should
-        // wait on it or fail because of it.
-        if (!sandbox) registerForPush(appContext, manager, storeAccounts)
-        // Show the backend which build this is. Same terms as push: off the main thread, best-effort, silent.
-        if (!sandbox) startBuildAttestation(appContext, manager, storeAccounts)
         // cold_start: time the whole on-device bootstrap (asset copy + project load + engine init). Emitted
         // once per launch for users who consented; no-op otherwise. Also serves as the per-launch anchor.
         if (backend.diagnostics.analyticsConsent() == true) {
@@ -863,83 +857,6 @@ object AndroidIde {
      * intersected with this list — Google ships switched off there while its consent screen awaits Google's
      * review, and turning it on later needs no app release.
      */
-    /**
-     * Ask FCM for this install's token and hand it to the store backend.
-     *
-     * Silent no-op when Firebase was never configured: without google-services.json there is no
-     * FirebaseApp, `getInstance()` throws, and a build with no push is a supported configuration rather
-     * than an error worth reporting.
-     */
-    private fun registerForPush(
-        appContext: Context,
-        manager: ProjectManager,
-        accounts: dev.ide.store.StoreAccountService,
-    ) {
-        val source = runCatching { buildStoreSource() }.getOrNull() ?: return
-        if (!source.configured()) return
-        if (com.google.firebase.FirebaseApp.getApps(appContext).isEmpty()) return
-        val installId = manager.preference("analytics.install.id") ?: return
-
-        runCatching {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { token ->
-                    if (token.isNullOrBlank()) return@addOnSuccessListener
-                    PendingPushes.storeToken(appContext, token)
-                    // Also into the project manager's preferences, where the engine can read it: managing a
-                    // topic subscription needs the token, and the engine has no access to this service's
-                    // own SharedPreferences. A token the engine already had is bound by the engine itself when
-                    // it restores the session (StoreBackend.adoptAccount), so only a new one is bound below.
-                    val newToken = runCatching { manager.preference("store.push.token") != token }.getOrDefault(true)
-                    runCatching { manager.setPreference("store.push.token", token) }
-                    Thread({
-                        if (PendingPushes.tokenNeedsRegistering(appContext, token)) {
-                            val result = source.registerDevice(
-                                installId = installId,
-                                token = token,
-                                platform = "android",
-                                appBuild = BuildConfig.VERSION_CODE,
-                            )
-                            // Only mark it registered on success, so a failed launch retries on the next one.
-                            if (result is dev.ide.store.StoreResult.Ok) {
-                                PendingPushes.markTokenRegistered(appContext, token)
-                            }
-                        }
-                        // Registration is anonymous, so the device row carries no account and a review decision
-                        // addressed to one reaches nothing until it is bound. A session restored before FCM
-                        // answered found no token to bind, so a NEW token is bound here; a known one was bound
-                        // (once per token and account) by the engine. A signed-out launch no-ops.
-                        if (newToken) runCatching { accounts.bindPushDevice(token) }
-                    }, "push-register").apply { isDaemon = true }.start()
-                }
-        }
-    }
-
-    /**
-     * Register the Play Integrity attestor and make the launch's attestation.
-     *
-     * Off unless the build names a cloud project (`BuildConfig.PLAY_INTEGRITY_PROJECT`) and has a backend to
-     * tell. A launch with a stored session attests when that session is restored (StoreBackend.adoptAccount
-     * calls the attestor with the account), so only a signed-out launch is attested from here.
-     */
-    private fun startBuildAttestation(
-        appContext: Context,
-        manager: ProjectManager,
-        accounts: dev.ide.store.StoreAccountService,
-    ) {
-        val project = BuildConfig.PLAY_INTEGRITY_PROJECT.toLongOrNull() ?: return
-        if (!accounts.authAvailable()) return
-        val attestor = PlayIntegrityAttestor(
-            context = appContext,
-            accounts = accounts,
-            cloudProjectNumber = project,
-            signer = signingCertSha256(appContext)?.let(dev.ide.analytics.Signers::short).orEmpty(),
-            preference = manager::preference,
-            setPreference = manager::setPreference,
-        )
-        manager.applicationContainer.registerServiceIfAbsent(dev.ide.core.BUILD_ATTESTOR) { attestor }
-        if (!accounts.hasStoredSession()) attestor.attest(null)
-    }
-
     private fun buildStoreAccounts(context: Context): dev.ide.store.impl.SupabaseAccountService? {
         val url = BuildConfig.SUPABASE_URL
         val key = BuildConfig.SUPABASE_KEY

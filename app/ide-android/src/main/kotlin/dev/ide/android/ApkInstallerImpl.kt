@@ -143,7 +143,7 @@ class ApkInstallerImpl(
     private fun launchInstalled(packageName: String, log: (String) -> Unit) {
         val extras = pendingExtras.remove(packageName)
         if (!PackageLaunchBridge.forwardLaunch(packageName, extras)) {
-            FullScreenAdGate.runWhenClear { ApkLauncher.launch(context, packageName, extras, log) }
+            ApkLauncher.launch(context, packageName, extras, log)
         }
     }
 
@@ -237,12 +237,10 @@ class ApkInstallerImpl(
                 when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         // The OS install-confirmation dialog — launch the Intent it handed us. Under isolation the
-                        // UI process starts it; either way it waits while a full-screen ad is on screen.
+                        // UI process starts it.
                         @Suppress("DEPRECATION") val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                         if (confirm != null && !PackageLaunchBridge.forwardInstallConfirm(confirm)) {
-                            FullScreenAdGate.runWhenClear {
-                                runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            }
+                            runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         }
                     }
                     PackageInstaller.STATUS_SUCCESS -> {
@@ -272,14 +270,12 @@ class ApkInstallerImpl(
      * Open the system's uninstall prompt for [packageName], the copy Android just refused to update because it
      * was signed with another key. Only ever for the package this Run tried to install, and only the system's own
      * prompt: the user decides there, and nothing is removed if they dismiss it. Started the way the install
-     * confirmation is, from the UI process when the build runs in `:build`, and not over a full-screen ad.
+     * confirmation is, from the UI process when the build runs in `:build`.
      */
     private fun offerUninstall(packageName: String) {
         val prompt = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
         if (!PackageLaunchBridge.forwardInstallConfirm(prompt)) {
-            FullScreenAdGate.runWhenClear {
-                runCatching { context.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }
+            runCatching { context.startActivity(prompt.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }
 
