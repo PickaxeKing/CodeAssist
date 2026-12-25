@@ -66,7 +66,6 @@ import dev.ide.lang.kotlin.symbols.FileContext
 import dev.ide.lang.kotlin.symbols.KotlinSymbol
 import dev.ide.lang.kotlin.symbols.KotlinSymbolService
 import dev.ide.lang.kotlin.symbols.KotlinType
-import dev.ide.lang.resolve.Modifier
 import dev.ide.lang.resolve.SymbolKind
 
 /**
@@ -450,16 +449,6 @@ class KotlinTreeResolver(
             singletonBackingField = singletonBackingField,
         )
     }
-
-    /** Whether [fn] returns `Unit` — a block body with no explicit return type, or one declared `: Unit`. An
-     *  expression body without an explicit type is treated as non-Unit (unknown), conservatively keeping it out
-     *  of the Compose restartable/skippable path (a value-returning composable must always re-run). */
-    private fun returnsUnit(fn: KtNamedFunction): Boolean =
-        when (fn.typeReference?.text?.trim()) {
-            null -> fn.hasBlockBody()
-            "Unit", "kotlin.Unit" -> true
-            else -> false
-        }
 
     // --- source class / object / enum lowering ---
 
@@ -1142,13 +1131,6 @@ class KotlinTreeResolver(
         if (!isDottedNameChain(expr)) return false
         if (runCatching { resolver.inferType(expr) }.getOrNull() != null) return false
         return !runCatching { resolver.isTypeReceiver(expr) }.getOrDefault(false)
-    }
-
-    private fun isDottedNameChain(expr: KtExpression): Boolean = when (expr) {
-        is KtNameReferenceExpression -> true
-        is KtDotQualifiedExpression ->
-            expr.selectorExpression is KtNameReferenceExpression && isDottedNameChain(expr.receiverExpression)
-        else -> false
     }
 
     private fun qualifiedNode(e: KtDotQualifiedExpression): RNode {
@@ -2071,13 +2053,6 @@ class KotlinTreeResolver(
         return runCatching { service.typeFromText(text, resolver.fileContext) }.getOrNull()
     }
 
-    /** Whether [e] is a bare, unlabeled `this` — the only subject that narrows the implicit receiver. A
-     *  `this@Outer` names a specific entry in the receiver stack, which this narrowing does not track. */
-    private fun isBareThis(e: KtExpression?): Boolean {
-        val t = unwrapParens(e) as? KtThisExpression ?: return false
-        return t.getLabelName() == null
-    }
-
     /** The type an `is` check written against `this` narrows the implicit receiver to when [cond] is
      *  [whenTrue]. The `this`-subject mirror of [conditionNarrowings], which can only key declared names. */
     private fun conditionThisNarrowing(cond: KtExpression?, whenTrue: Boolean): KotlinType? =
@@ -2114,9 +2089,6 @@ class KotlinTreeResolver(
             receiverScopes.addLast(outer)
         }
     }
-
-    private fun unwrapParens(e: KtExpression?): KtExpression? =
-        if (e is KtParenthesizedExpression) unwrapParens(e.expression) else e
 
     private fun binaryNode(e: KtBinaryExpression): RNode {
         val left = e.left ?: return unsupported("binary without lhs", e)
@@ -2283,24 +2255,6 @@ class KotlinTreeResolver(
         return unsupported("no `$convention` on $leftFqn", e)
     }
 
-    /** Among single-parameter operator [candidates], the one whose parameter accepts [argType] most
-     *  specifically: a candidate with a CONCRETE parameter type the argument is assignable to beats one whose
-     *  parameter is a bare type parameter (which accepts anything, like `plus(element: T)`), and an exact type match
-     *  beats a supertype. With no argument type (or one candidate) the first candidate stands, as before. */
-    private fun pickOperatorOverload(candidates: List<KotlinSymbol>, argType: KotlinType?): KotlinSymbol? {
-        if (candidates.size <= 1 || argType == null) return candidates.firstOrNull()
-        fun param(c: KotlinSymbol) = c.paramTypes.firstOrNull() as? KotlinType
-        val accepting = candidates.filter { c ->
-            val pt = param(c) ?: return@filter true
-            pt.isTypeParameter || runCatching { pt.isAssignableFrom(argType) }.getOrDefault(false)
-        }
-        val concrete = accepting.filter { c -> param(c)?.isTypeParameter == false }
-        return concrete.firstOrNull { param(it)?.qualifiedName == argType.qualifiedName }
-            ?: concrete.firstOrNull()
-            ?: accepting.firstOrNull()
-            ?: candidates.first()
-    }
-
     /**
      * `a NAME b` — an infix function call. Kotlin parses it as a binary expression whose operation token is an
      * IDENTIFIER; it means exactly `a.NAME(b)`. The callee is a single-parameter MEMBER of the left operand's
@@ -2428,11 +2382,6 @@ class KotlinTreeResolver(
         }
     }
 
-    private fun synthOperator(name: String) = ResolvedCallable.Library(
-        displayName = name, ownerFqn = null, methodName = name, paramTypes = emptyList(),
-        isStatic = false, isConstructor = false, isInline = false,
-    )
-
     /** Resolve `receiver.<convention>(arg)` as a single-parameter operator on [receiverType]: a MEMBER (member-first,
      *  OPERATOR dispatch) or an in-scope stdlib/user EXTENSION (`Collection.plus`, `MutableCollection.plusAssign`).
      *  Null when neither resolves — the caller falls back (a synthetic numeric/string OPERATOR, or an honest gap).
@@ -2448,13 +2397,6 @@ class KotlinTreeResolver(
             ?.let { return RNode.Call(toCallable(it), DispatchKind.EXTENSION, receiver, listOf(RArg(arg)), key, span) }
         return null
     }
-
-    /** A synthetic MEMBER callee invoked reflectively on its runtime receiver by name (`contains`, `componentN`)
-     *  — or routed to the interpreter's source-member dispatch when the receiver is a [SourceObject]. */
-    private fun synthMember(name: String) = ResolvedCallable.Library(
-        displayName = name, ownerFqn = null, methodName = name, paramTypes = emptyList(),
-        isStatic = false, isConstructor = false, isInline = false,
-    )
 
     /** A labeled expression (`loop@ while(…)` / `outer@ for(…)`). A label on a loop is carried onto the loop
      *  node so a matching `break@loop`/`continue@loop` targets it; a label on any other expression (a lambda or
@@ -2618,27 +2560,6 @@ class KotlinTreeResolver(
         service.membersForCompletion(dt.qualifiedName, dt.typeArguments, "value")
             .any { it.name == "value" && it.kind == SymbolKind.FIELD }
     }.getOrDefault(false)
-
-    /** The last expression of a `remember { … }` / `rememberSaveable { … }` trailing-lambda body (the value
-     *  the call returns unchanged), or null when the delegate is not such a call. */
-    private fun rememberLambdaBody(delegate: KtExpression): KtExpression? {
-        val call = delegate as? KtCallExpression ?: return null
-        val callee = (call.calleeExpression as? KtNameReferenceExpression)?.getReferencedName() ?: return null
-        if (callee != "remember" && callee != "rememberSaveable") return null
-        val lambda = call.lambdaArguments.lastOrNull()?.getLambdaExpression() ?: return null
-        return lambda.bodyExpression?.statements?.lastOrNull()
-    }
-
-    /** The label a `this@X` can use to refer to [e]'s receiver: an explicit `label@ { }`, else the implicit
-     *  label = the name of the function the lambda is an argument to (`SharedTransitionLayout { }` →
-     *  "SharedTransitionLayout"). Null when neither applies (so `this` there stays innermost-scoped). */
-    private fun lambdaLabel(e: KtLambdaExpression): String? {
-        (e.parent as? KtLabeledExpression)?.getLabelName()?.let { return it }
-        val call = generateSequence<KtElement>(e.parent) { it.parent }
-            .takeWhile { it !is KtNamedFunction && (it === e.parent || it !is KtLambdaExpression) }
-            .firstOrNull { it is KtCallExpression } as? KtCallExpression
-        return (call?.calleeExpression as? KtNameReferenceExpression)?.getReferencedName()
-    }
 
     private fun lambdaNode(e: KtLambdaExpression): RNode {
         scopes.addLast(HashMap())
@@ -2955,144 +2876,6 @@ class KotlinTreeResolver(
             ?: deferToRuntimeMember(byArity)
     }
 
-    /**
-     * A tie among BINARY (library) overloads of the SAME method on the SAME owner that static resolution can't
-     * narrow — typically a Java overload set (`Intent.putExtra(String, String)` / `(String, CharSequence)` /
-     * `(String, Serializable)`) whose parameter types are JVM FQNs the argument's Kotlin type doesn't line up
-     * with, or an overload set with no most-specific member. Every candidate shares owner + name, so the runtime
-     * reflective dispatcher re-resolves the overload from the ACTUAL argument values (it looks a member up by
-     * name + arg types and ignores the callee's declared parameter types). Return one deterministically and defer,
-     * rather than failing the whole preview with an "unresolved/ambiguous call". Gated so a source / extension /
-     * mixed-owner set — which the interpreter CANNOT re-resolve reflectively — is still rejected as before.
-     */
-    private fun deferToRuntimeMember(candidates: List<KotlinSymbol>): KotlinSymbol? {
-        if (candidates.size < 2) return null
-        val first = candidates.first()
-        if (first.kind != SymbolKind.METHOD) return null
-        val owner = first.declaringClassFqn ?: return null
-        // Defer a homogeneous BINARY overload set on ONE owner to the runtime dispatcher, which re-resolves the
-        // overload from the ACTUAL argument values. This covers a plain member set (`Intent.putExtra(String, …)`)
-        // AND a LIBRARY extension set on a single facade (`kotlin.text.StringsKt.contains`/`isBlank`, whose 9
-        // `contains` / 2 `isBlank` overloads share the `StringsKt` facade): the interpreter invokes such an
-        // extension statically with the receiver as arg 0, so it re-resolves reflectively just the same. Without
-        // this, a statically-ambiguous stdlib String extension (`recv.contains(x)`) fails the WHOLE preview with
-        // "unresolved/ambiguous call". A SOURCE callable (interpreted — needs the exact declaration) or a
-        // mixed-owner set can't be re-resolved this way, so it stays rejected. All candidates must agree on
-        // extension-ness so an odd member/extension mix (which the interpreter would dispatch differently) isn't
-        // silently collapsed to one shape.
-        val homogeneous = candidates.all {
-            !it.origin.fromSource && it.kind == SymbolKind.METHOD &&
-                it.name == first.name && it.declaringClassFqn == owner && it.isExtension == first.isExtension
-        }
-        return if (homogeneous) first else null
-    }
-
-    /** Whether [a] and [b] bind every SUPPLIED argument to a parameter of a compatible type — so the call site
-     *  can't distinguish them (they differ only in parameters this call doesn't supply). Each arg's bound
-     *  parameter (named → by name, positional/trailing-lambda → by position) is compared by qualified name, with
-     *  a null / type-parameter slot treated as compatible. Used to collapse defaulted-param-only overload pairs
-     *  (Material3's two `SuggestionChip`s) WITHOUT collapsing a genuine overload set (whose supplied arg binds to
-     *  different concrete types, making this false). */
-    private fun boundParamsAgree(a: KotlinSymbol, b: KotlinSymbol, valueArgs: List<KtValueArgument>): Boolean {
-        val ia = bindIndices(a, valueArgs) ?: return false
-        val ib = bindIndices(b, valueArgs) ?: return false
-        return valueArgs.indices.all { i ->
-            val pa = a.paramTypes.getOrNull(ia[i]) as? KotlinType
-            val pb = b.paramTypes.getOrNull(ib[i]) as? KotlinType
-            pa == null || pb == null || pa.isTypeParameter || pb.isTypeParameter || pa.qualifiedName == pb.qualifiedName
-        }
-    }
-
-    /** Whether two candidates are the same callable shape (so they may be collapsed rather than read as an
-     *  ambiguity): same kind, name, parameter count and vararg position, with each parameter slot pairwise
-     *  compatible — equal qualified names, or at least one side an unresolved type-parameter / unknown type. */
-    private fun sameCallableShape(a: KotlinSymbol, b: KotlinSymbol): Boolean {
-        if (a.kind != b.kind || a.name != b.name) return false
-        if (a.paramTypes.size != b.paramTypes.size) return false
-        if (a.varargParamIndex != b.varargParamIndex) return false
-        return a.paramTypes.indices.all { i ->
-            val pa = a.paramTypes[i] as? KotlinType
-            val pb = b.paramTypes[i] as? KotlinType
-            pa == null || pb == null || pa.isTypeParameter || pb.isTypeParameter || pa.qualifiedName == pb.qualifiedName
-        }
-    }
-
-    /** The declared parameter index each value argument binds to: a named arg by its name, a trailing lambda to
-     *  the last parameter (Kotlin's trailing-lambda rule), the rest filled left-to-right. Null if a named arg
-     *  doesn't match any declared parameter name (so the candidate can't accept this call). */
-    private fun bindIndices(callee: KotlinSymbol, valueArgs: List<KtValueArgument>): IntArray? {
-        val names = callee.paramNames
-        val paramCount = maxOf(callee.paramTypes.size, names.size)
-        val vararg = callee.varargParamIndex
-        val trailingLambda = valueArgs.lastOrNull() is KtLambdaArgument
-        val result = IntArray(valueArgs.size)
-        var nextPositional = 0
-        for ((i, va) in valueArgs.withIndex()) {
-            val name = va.getArgumentName()?.asName?.identifier
-            val idx = when {
-                name != null -> names.indexOf(name).also { if (it < 0) return null }
-                trailingLambda && i == valueArgs.lastIndex -> paramCount - 1
-                // Once positional binding reaches the vararg parameter, every remaining positional arg binds to
-                // it (a vararg absorbs the tail); `nextPositional` stops advancing.
-                vararg in 0..nextPositional -> vararg
-                else -> nextPositional++
-            }
-            if (idx !in 0 until paramCount) return null
-            result[i] = idx
-        }
-        return result
-    }
-
-    /** Whether every declared parameter the call does NOT supply is optional — defaulted, the vararg, or (for a
-     *  suspend/composable callee) a synthetic trailing param the ABI fills — Kotlin's applicability rule. An
-     *  overload with an UNBOUND, non-defaulted value parameter is not a candidate for this call (e.g. Material3's
-     *  clickable `Card(onClick, …)` for a plain `Card { }`: its required `onClick` is unfilled). Backs off
-     *  (returns true) when defaults are UNKNOWN (`paramHasDefault` empty — Java bytecode / an old cache), so a
-     *  rejection is never guessed. */
-    private fun requiredParamsSatisfied(callee: KotlinSymbol, valueArgs: List<KtValueArgument>): Boolean {
-        val defaults = callee.paramHasDefault
-        if (defaults.isEmpty()) return true // unknown → never guess a rejection
-        val bound = bindIndices(callee, valueArgs) ?: return false
-        val boundSet = bound.toHashSet()
-        return defaults.indices.all { i ->
-            i in boundSet || i == callee.varargParamIndex || defaults[i]
-        }
-    }
-
-    /** Whether every (inferred) argument type is assignable to — or, when [exact], equal to — the type of the
-     *  parameter it binds to. Unknown arg/param types don't disqualify (we never guess a rejection). */
-    /** Whether [e] is a lambda / anonymous-function argument (`{ … }` or `fun(x) = …`) — the arg forms that bind
-     *  to a function-typed parameter and cannot bind to a plain value type. */
-    private fun isLambdaArg(e: KtExpression?): Boolean = when (e) {
-        is KtLambdaExpression -> true
-        is KtNamedFunction -> e.name == null
-        is KtLabeledExpression -> isLambdaArg(e.baseExpression)
-        else -> false
-    }
-
-    /** Whether [t] is a function type — `kotlin.FunctionN`, a suspend function type, or a receiver/extension
-     *  function type (`Density.() -> Float`) — the only parameter kind a bare lambda argument binds to. */
-    private fun isFunctionType(t: KotlinType): Boolean =
-        t.isExtensionFunctionType ||
-            t.qualifiedName.startsWith("kotlin.Function") ||
-            t.qualifiedName.startsWith("kotlin.coroutines.SuspendFunction")
-
-    /** Among applicable overloads [cands], prefer those whose parameter at each LAMBDA-argument position is a
-     *  function type — so `f(width = { … })` picks the `Density.() -> Float` overload over the `Float` one. Falls
-     *  back to [cands] unchanged when the call has no lambda args or no candidate qualifies (never rejects the
-     *  only option — e.g. a lambda SAM-converted to a Java functional interface). */
-    private fun preferFunctionParamsForLambdaArgs(cands: List<KotlinSymbol>, valueArgs: List<KtValueArgument>): List<KotlinSymbol> {
-        val lambdaIdx = valueArgs.indices.filter { isLambdaArg(valueArgs[it].getArgumentExpression()) }
-        if (lambdaIdx.isEmpty() || cands.size <= 1) return cands
-        return cands.filter { c ->
-            val idxs = bindIndices(c, valueArgs) ?: return@filter false
-            lambdaIdx.all { i ->
-                val pt = c.paramTypes.getOrNull(idxs[i]) as? KotlinType
-                pt == null || pt.isTypeParameter || isFunctionType(pt)
-            }
-        }.ifEmpty { cands }
-    }
-
     private fun argsBindable(callee: KotlinSymbol, valueArgs: List<KtValueArgument>, exact: Boolean): Boolean {
         val indices = bindIndices(callee, valueArgs) ?: return false
         return valueArgs.indices.all { i ->
@@ -3122,91 +2905,10 @@ class KotlinTreeResolver(
         }
     }
 
-    private fun toCallable(sym: KotlinSymbol): ResolvedCallable {
-        val isCtor = sym.kind == SymbolKind.CONSTRUCTOR
-        if (sym.origin.fromSource) {
-            val owner = sym.owner?.name ?: sym.packageName ?: ""
-            return ResolvedCallable.Source(
-                displayName = sym.name,
-                declId = "$owner.${sym.name}/${sym.paramTypes.size}",
-                paramNames = sym.paramNames,
-                isConstructor = isCtor,
-                isComposable = sym.isComposable,
-                typeParameterNames = sym.typeParameters,
-                isSuspend = sym.isSuspend,
-            )
-        }
-        val ownerFqn = sym.declaringClassFqn ?: sym.packageName ?: sym.owner?.name
-        return ResolvedCallable.Library(
-            displayName = sym.name,
-            ownerFqn = ownerFqn,
-            methodName = if (isCtor) "<init>" else sym.name,
-            paramTypes = sym.paramTypes.map { it as? KotlinType },
-            isStatic = Modifier.STATIC in sym.modifiers,
-            isConstructor = isCtor,
-            isInline = sym.isInline,
-            isComposable = sym.isComposable,
-            descriptorPrecise = sym.declaringClassFqn != null,
-            paramNames = sym.paramNames,
-            varargParamIndex = sym.varargParamIndex,
-            typeParameterNames = sym.typeParameters,
-            isSuspend = sym.isSuspend,
-        )
-    }
-
     // --- helpers ---
 
     private val strType get() = service.typeByFqn("kotlin.String")
     private val boolType get() = service.typeByFqn("kotlin.Boolean")
-
-    /** The coroutine/frame suspend functions the interpreter models as intrinsics (see [coroutineIntrinsicOwner]
-     *  and the interpreter's `evalInlineIntrinsic`) — canonicalized to a coroutines/compose-runtime-owned Call so
-     *  they run even when overload resolution is ambiguous or their owner isn't a facade. */
-    private val COROUTINE_INTRINSICS = setOf(
-        "delay", "yield", "withContext", "coroutineScope", "supervisorScope", "ensureActive",
-        "withFrameNanos", "withFrameMillis",
-    )
-
-    /** `Flow.collect { }` terminal operators (inline extensions) the coroutine bridge drives. */
-    private val FLOW_COLLECT_NAMES = setOf("collect", "collectLatest")
-
-    /** The collection/array iteration inline HOFs the interpreter models as intrinsics (`evalInlineIntrinsic`)
-     *  — canonicalized to a CollectionsKt-owned EXTENSION Call so a composable-emitting loop body renders. */
-    private val COLLECTION_FOREACH_NAMES = setOf("forEach", "forEachIndexed")
-
-    private val ARITHMETIC = mapOf(
-        KtTokens.PLUS to "plus", KtTokens.MINUS to "minus", KtTokens.MUL to "times",
-        KtTokens.DIV to "div", KtTokens.PERC to "rem",
-    )
-    /** Augmented-assignment tokens → the arithmetic operator of the read-modify-write they desugar to. */
-    private val AUGMENTED = mapOf(
-        KtTokens.PLUSEQ to "plus", KtTokens.MINUSEQ to "minus", KtTokens.MULTEQ to "times",
-        KtTokens.DIVEQ to "div", KtTokens.PERCEQ to "rem",
-    )
-    /** Augmented-assignment tokens → the IN-PLACE assign operator Kotlin prefers when the receiver defines one (a
-     *  MutableList/Set/Map/Collection does — `MutableCollection.plusAssign`). Tried before the [AUGMENTED]
-     *  read-modify-write, and the only legal form for a `val` collection. */
-    private val ASSIGN_OP = mapOf(
-        KtTokens.PLUSEQ to "plusAssign", KtTokens.MINUSEQ to "minusAssign", KtTokens.MULTEQ to "timesAssign",
-        KtTokens.DIVEQ to "divAssign", KtTokens.PERCEQ to "remAssign",
-    )
-    private val COMPARISON = mapOf(
-        KtTokens.LT to "lt", KtTokens.GT to "gt", KtTokens.LTEQ to "le", KtTokens.GTEQ to "ge",
-    )
-    private val EQUALITY = mapOf(
-        KtTokens.EQEQ to "eq", KtTokens.EXCLEQ to "ne",
-        KtTokens.EQEQEQ to "refeq", KtTokens.EXCLEQEQEQ to "refne", // `===` / `!==` referential identity
-    )
-
-    private fun parseChar(t: String): Char? {
-        val inner = t.removePrefix("'").removeSuffix("'")
-        return when {
-            inner.length == 1 -> inner[0]
-            inner == "\\n" -> '\n'; inner == "\\t" -> '\t'; inner == "\\r" -> '\r'
-            inner == "\\'" -> '\''; inner == "\\\\" -> '\\'
-            else -> null
-        }
-    }
 
     /** A read of the delegate object held in [b]'s slot — the receiver of its `.value` get/set. */
     private fun delegateRef(b: Binding.DelegatedLocal, e: KtElement): RNode =
@@ -3254,9 +2956,6 @@ class KotlinTreeResolver(
             diagnostics += LoweringDiagnostic("Cannot find a parameter with this name: $id (at ${ktFile.name}:${lineColOf(at.start)})", at)
         }
     }
-
-    /** ASM surfaces stripped Java parameters as `p0`, `p1`, … — useless as named arguments and not validatable. */
-    private fun isSyntheticParamName(n: String): Boolean = n.length >= 2 && n[0] == 'p' && n.drop(1).all { it.isDigit() }
 
     private fun unsupported(reason: String, e: KtElement): RNode.Unsupported {
         val span = span(e)
