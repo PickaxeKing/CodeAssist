@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   build:
-    name: assembleDebug
+    name: assembleProfile (arm64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,13 +46,13 @@ jobs:
           mkdir -p ~/.gradle
           echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
 
-      - name: Build debug APK
-        run: ./gradlew :ide-android:assembleDebug --console=plain --stacktrace
+      - name: Build optimized APK
+        run: ./gradlew :ide-android:assembleProfile -Pfuchsbau.abi=arm64-v8a --console=plain --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: fuchsbau-ide-debug-apk
-          path: app/ide-android/build/outputs/apk/debug/*.apk
+          name: fuchsbau-ide-arm64-apk
+          path: app/ide-android/build/outputs/apk/profile/*.apk
           if-no-files-found: error
           retention-days: 30

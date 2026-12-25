@@ -651,6 +651,8 @@ android {
         // versionCode must exceed the last published release (the previous-codebase app reached ~29).
         versionCode = 154
         versionName = "3.60.0"
+        // FuchsBau: -Pfuchsbau.abi=arm64-v8a packages native code for that ABI only (default: all).
+        (findProperty("fuchsbau.abi") as String?)?.let { abi -> ndk { abiFilters += abi } }
         // connectedAndroidTest harness (the on-device Kotlin-compiler discovery spike).
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
