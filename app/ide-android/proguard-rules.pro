@@ -251,6 +251,28 @@
 -dontwarn io.opentelemetry.**
 -dontwarn java.lang.module.**
 -dontwarn org.apache.xerces.**
+# FuchsBau: an ad SDK's consumer rules used to switch R8's missing-class check off for the whole app; without the ads
+# it is on again, and what it lists is written out here. All of it is desktop or server API that a bundled library
+# mentions on a path Android never takes, or an optional add-on of that library:
+#   java.awt / java.beans / java.lang.management  IntelliJ's RegExp dialogs, bundletool's image tools, Jackson
+#   java.net.http, jakarta.servlet                the MCP SDK's own HTTP transports (the app brings OkHttp)
+#   io.micrometer, reactor.blockhound             Reactor's optional context propagation and block detection
+#   org.graalvm.polyglot, org.joni, org.jcodings  networknt's optional regex engines (the JDK one is used)
+#   org.jaxen, org.kxml2, fleet.util              JDOM's XPath, a pull parser, a compile-time annotation
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn java.lang.management.**
+-dontwarn java.lang.reflect.AnnotatedType
+-dontwarn java.net.http.**
+-dontwarn jakarta.servlet.**
+-dontwarn io.micrometer.context.**
+-dontwarn reactor.blockhound.integration.**
+-dontwarn org.graalvm.polyglot.**
+-dontwarn org.joni.**
+-dontwarn org.jcodings.**
+-dontwarn org.jaxen.**
+-dontwarn org.kxml2.io.**
+-dontwarn fleet.util.multiplatform.**
 
 # --- Renaming is ON (Play scores it). Stack traces from the field need the
 #     build's mapping.txt to read: AGP puts it in the bundle for Play Console,

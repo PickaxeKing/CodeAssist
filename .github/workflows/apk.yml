@@ -59,6 +59,10 @@ jobs:
           apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
           python3 .github/scripts/apk-size.py "$apk" profile app/ide-android/build/outputs/mapping/profile/mapping.txt
 
+      # A library can switch R8's checks off for the whole app from inside its own rules; keep that visible.
+      - name: Show app-wide R8 switches
+        run: grep -nE '^-(ignorewarnings|dontwarn \*\*|dontobfuscate|dontoptimize|dontshrink|keepattributes|printusage)' app/ide-android/build/outputs/mapping/profile/configuration.txt || true
+
       - name: Check APK contents and size limit
         run: |
           apk=$(ls app/ide-android/build/outputs/apk/profile/*.apk | head -1)
