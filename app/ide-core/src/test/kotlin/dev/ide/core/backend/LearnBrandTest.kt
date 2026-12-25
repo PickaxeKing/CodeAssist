@@ -8,7 +8,9 @@ import kotlin.test.assertTrue
 
 class LearnBrandTest {
     private val brand = LearnBrand()
-    private val renamed = brand.apply(LearnContent.catalog)
+    // LearnContent builds a new catalog on every access; the store hands out one and keeps it.
+    private val upstream = LearnContent.catalog
+    private val renamed = brand.apply(upstream)
 
     @Test
     fun noLessonNamesTheUpstreamApp() {
@@ -28,5 +30,5 @@ class LearnBrandTest {
     }
 
     @Test
-    fun theSameCatalogIsRenamedOnce() = assertSame(renamed, brand.apply(LearnContent.catalog))
+    fun theSameCatalogIsRenamedOnce() = assertSame(renamed, brand.apply(upstream))
 }
