@@ -432,7 +432,6 @@ object AndroidIde {
         runCatching { backend.projects.hasLegacyData() }
         // The first dialog asks the window-layout library about folds; load it here instead.
         dev.ide.ui.platform.warmWindowFold(appContext)
-        if (!sandbox) warmWebViewCheck()
         // Whether ART has compiled the APK yet, which decides if builds and previews may start their own process.
         dev.ide.android.daemon.ArtCompiledCode.warm(appContext)
 
