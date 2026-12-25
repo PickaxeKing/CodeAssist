@@ -37,6 +37,9 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Branches save their downloads too; fetching everything again each run made Maven Central answer 429.
+          cache-read-only: false
 
       # Provision the Android SDK the module needs (licenses accepted by setup-android). sdkmanager is a
       # no-op for components the runner already ships.
@@ -94,6 +97,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -146,6 +151,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
