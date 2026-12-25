@@ -157,10 +157,10 @@ data class CodeAssistColors(
 )
 
 private val DarkSyntax = SyntaxColors(
-    default = Color(0xFFC7C8CF),
-    keyword = Color(0xFFCD7EE0),
-    storage = Color(0xFFCD7EE0),
-    string = Color(0xFF98C97A),
+    default = Color(0xFFD9CCFF),
+    keyword = Color(0xFFC9952B),
+    storage = Color(0xFFC9952B),
+    string = Color(0xFF7FD1A8),
     number = Color(0xFFD9A066),
     func = Color(0xFF61AFEF),
     type = Color(0xFFE6C178),
@@ -287,7 +287,10 @@ private fun lightColors(accent: Color, accentStrong: Color) = CodeAssistColors(
 fun caColors(dark: Boolean, accent: CaAccent): CodeAssistColors = when {
     // Lime: the editor takes the scheme's primary, which reads as a bright chartreuse caret/selection on
     // dark and a deep olive on light.
-    dark && accent == CaAccent.Lime -> darkColors(Color(0xFFCDF14A), Color(0xFFB4D93A))
+    dark && accent == CaAccent.Lime -> darkColors(Color(0xFF9B6BFF), Color(0xFF8450F0)).copy(
+        editorBg = Color(0xFF120A24), consoleBg = Color(0xFF0D071B),
+        gutterText = Color(0xFF6B5B95),
+    )
     !dark && accent == CaAccent.Lime -> lightColors(Color(0xFF465700), Color(0xFF354200))
     dark && accent == CaAccent.Violet -> darkColors(Color(0xFFB487F7), Color(0xFFA06BFF))
     dark && accent == CaAccent.Teal -> darkColors(Color(0xFF5CCFE6), Color(0xFF3FBDD9))

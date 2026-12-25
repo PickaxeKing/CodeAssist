@@ -643,7 +643,7 @@ android {
     defaultConfig {
         // The Play Store identity (immutable once published). The Kotlin source package (namespace,
         // above) stays dev.ide.android — that's an internal build detail, independent of applicationId.
-        applicationId = "com.tyron.code"
+        applicationId = "de.fuchsbau.ide"
         // The real engine (project-model-impl/lang-jdt/...) leans on java.nio.file (Path/Files/walk),
         // which is API 26+. Targeting 26 keeps it native and avoids core-library desugaring complexity.
         minSdk = 26
@@ -667,11 +667,11 @@ android {
         // tables. An empty URL leaves both features wired but inert (analytics falls back to the no-op
         // service; the store falls back to the bundled catalog), so a fork can build with no endpoint.
         // Analytics collection still never happens without the user's explicit consent.
-        val defaultSupabaseUrl = "https://lqlpkeummmmglikumotx.supabase.co"
+        val defaultSupabaseUrl = ""
         val supabaseUrl = (findProperty("SUPABASE_URL") as String?) ?: System.getenv("SUPABASE_URL")
             ?: defaultSupabaseUrl
         val supabaseKey = (findProperty("SUPABASE_KEY") as String?) ?: System.getenv("SUPABASE_KEY")
-            ?: "sb_publishable_5T14bUAG6fOGz47kwYzG7A_25dj3ap4"
+            ?: ""
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_KEY", "\"$supabaseKey\"")
 
@@ -695,7 +695,7 @@ android {
         // signing certificate it is, and the backend records the answer: that is how it tells an official build
         // from a modified one. Not a secret, and it is useless without the backend's service account. Blank
         // turns the check off, which is what a build pointed at its own endpoint gets unless it sets one.
-        val defaultPlayIntegrityProject = "114115428236"
+        val defaultPlayIntegrityProject = ""
         val playIntegrityProject = (findProperty("PLAY_INTEGRITY_PROJECT") as String?)
             ?: System.getenv("PLAY_INTEGRITY_PROJECT")
             ?: if (supabaseUrl == defaultSupabaseUrl) defaultPlayIntegrityProject else ""

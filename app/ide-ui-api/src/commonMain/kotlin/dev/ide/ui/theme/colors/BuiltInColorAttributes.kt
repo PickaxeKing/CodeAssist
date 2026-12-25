@@ -162,11 +162,11 @@ object BuiltInColorAttributes {
                 order = 0,
             )
         )
-        add(code(ColorKeys.KEYWORD, "Keyword", 1, dark = AttributeStyle.fg(Color(0xFFCD7EE0)), light = AttributeStyle.fg(Color(0xFFA32FB0))))
+        add(code(ColorKeys.KEYWORD, "Keyword", 1, dark = AttributeStyle.fg(Color(0xFFC9952B)), light = AttributeStyle.fg(Color(0xFFA32FB0))))
         add(code(ColorKeys.KEYWORD_MODIFIER, "Modifier keyword", 2, parent = ColorKeys.KEYWORD))
-        add(code(ColorKeys.STRING, "String", 3, dark = AttributeStyle.fg(Color(0xFF98C97A)), light = AttributeStyle.fg(Color(0xFF3F9C45))))
+        add(code(ColorKeys.STRING, "String", 3, dark = AttributeStyle.fg(Color(0xFF7FD1A8)), light = AttributeStyle.fg(Color(0xFF3F9C45))))
         add(code(ColorKeys.STRING_ESCAPE, "Escape sequence", 4, parent = ColorKeys.STRING, dark = AttributeStyle.fg(Color(0xFFD9A066)), light = AttributeStyle.fg(Color(0xFFB9690B))))
-        add(code(ColorKeys.STRING_TEMPLATE, "Template delimiter", 5, parent = ColorKeys.STRING, dark = AttributeStyle.fg(Color(0xFFCD7EE0)), light = AttributeStyle.fg(Color(0xFFA32FB0))))
+        add(code(ColorKeys.STRING_TEMPLATE, "Template delimiter", 5, parent = ColorKeys.STRING, dark = AttributeStyle.fg(Color(0xFFC9952B)), light = AttributeStyle.fg(Color(0xFFA32FB0))))
         add(code(ColorKeys.NUMBER, "Number", 6, dark = AttributeStyle.fg(Color(0xFFD9A066)), light = AttributeStyle.fg(Color(0xFFB9690B))))
         add(
             code(
