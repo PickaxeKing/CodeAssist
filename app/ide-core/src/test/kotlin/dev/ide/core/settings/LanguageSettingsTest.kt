@@ -17,9 +17,9 @@ class LanguageSettingsTest {
 
     @Test
     fun aChosenLanguageRoundTripsThroughTheKeyTheSettingsScreenWrites() {
-        store.save(IdeSettings(language = "pt-BR"))
-        assertEquals("pt-BR", prefs["settings.appearance.language"])
-        assertEquals("pt-BR", store.load().language)
+        store.save(IdeSettings(language = "de"))
+        assertEquals("de", prefs["settings.appearance.language"])
+        assertEquals("de", store.load().language)
     }
 
     @Test
@@ -36,6 +36,6 @@ class LanguageSettingsTest {
             .first { it.key == "language" }
         assertEquals(IdeSettings.LANGUAGE_SYSTEM, control.options.first().value)
         assertEquals(IdeSettings.LANGUAGES.map { it.first }, control.options.drop(1).map { it.value })
-        assertTrue(control.options.any { it.value == "ar" && it.label == "العربية" })
+        assertTrue(control.options.any { it.value == "de" && it.label == "Deutsch" })
     }
 }

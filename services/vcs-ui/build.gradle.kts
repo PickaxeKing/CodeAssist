@@ -1,3 +1,4 @@
+import dev.ide.build.keptLanguageResources
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The version-control Compose UI, as a self-contained plugin module: the Git tool window (changes, staging,
@@ -50,4 +51,5 @@ compose.resources {
     publicResClass = false
     packageOfResClass = "dev.ide.vcs.ui.generated.resources"
     generateResClass = always
+    customDirectory("commonMain", keptLanguageResources())
 }

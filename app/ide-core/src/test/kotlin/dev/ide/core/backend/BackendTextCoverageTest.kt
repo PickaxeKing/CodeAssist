@@ -52,9 +52,12 @@ class BackendTextCoverageTest {
         if (failures.isNotEmpty()) fail(failures.joinToString("\n"))
     }
 
+    /** German covers settings, templates and plugins; the Learn courses stay English, so only its markup is checked. */
+    private val partialLanguages = listOf("de")
+
     @Test
     fun translationsKeepTheirCodeAndMarkup() {
-        val broken = languages.filter { Files.isRegularFile(table(it)) }.flatMap { lang ->
+        val broken = (languages + partialLanguages).filter { Files.isRegularFile(table(it)) }.flatMap { lang ->
             val entries = BackendText.parse(String(Files.readAllBytes(table(lang)), Charsets.UTF_8)).entries
             entries.entries.mapNotNull { (en, tr) ->
                 val why = when {

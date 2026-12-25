@@ -1,3 +1,4 @@
+import dev.ide.build.keptLanguageResources
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -63,4 +64,5 @@ compose.resources {
     publicResClass = true
     packageOfResClass = "dev.ide.ui.generated.resources"
     generateResClass = always
+    customDirectory("commonMain", keptLanguageResources())
 }

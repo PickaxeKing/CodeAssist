@@ -118,21 +118,14 @@ data class IdeSettings(
 
         const val LANGUAGE_SYSTEM = "system"
         /**
-         * The languages the interface can be switched to, as BCP 47 tag to the language's name for itself.
-         *
-         * Indonesian is offered only where the runtime still reports it by its legacy code `in` (Android):
-         * its strings live in `values-in`, which a runtime reporting `id` (a current JDK) does not match.
+         * The languages the interface can be switched to, as BCP 47 tag to the language's name for itself. Only
+         * what `keptLanguageResources` (buildSrc) packs belongs here: upstream's other translations stay in the
+         * source tree but are not in the APK.
          */
         val LANGUAGES: List<Pair<String, String>> = listOf(
             "en" to "English",
-            "ar" to "العربية",
-            "es" to "Español",
-            "id" to "Bahasa Indonesia",
-            "ja" to "日本語",
-            "pt-BR" to "Português (Brasil)",
-            "ru" to "Русский",
-            "zh" to "简体中文",
-        ).filter { (tag, _) -> tag != "id" || java.util.Locale.forLanguageTag("id").language == "in" }
+            "de" to "Deutsch",
+        )
         const val ACCENT_DYNAMIC = "dynamic"
         const val ACCENT_LIME = "lime"
         const val ACCENT_VIOLET = "violet"

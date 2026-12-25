@@ -9,11 +9,18 @@ import kotlin.test.assertTrue
 class BackendTextTablesTest {
 
     @Test
-    fun theArabicTableLoadsFromTheResources() = runBlocking {
-        val ar = BackendTextTables.load("ar")
-        assertTrue(ar.entries.size > 1000, "the Arabic table should load, got ${ar.entries.size} entries")
-        assertTrue(ar.translate("Kotlin Console App")!!.any { it in '؀'..'ۿ' })
-        Unit
+    fun theGermanTableLoadsFromTheResources() = runBlocking {
+        val de = BackendTextTables.load("de")
+        assertTrue(de.entries.size > 500, "the German table should load, got ${de.entries.size} entries")
+        assertEquals("Kotlin-Konsolen-App", de.translate("Kotlin Console App"))
+    }
+
+    /** Upstream's other tables stay in the source tree and out of the build. */
+    @Test
+    fun aTableThatIsNotPackedLoadsAsNothing() = runBlocking {
+        for (language in listOf("ar", "es", "id", "ja", "pt", "ru", "zh")) {
+            assertTrue(BackendTextTables.load(language).isEmpty, "$language should not be packed")
+        }
     }
 
     @Test

@@ -13,25 +13,20 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import dev.ide.ui.generated.resources.Res
-import dev.ide.ui.generated.resources.settings_title
-import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.skia.Bitmap
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /**
  * The UI ships its own Arabic face because no platform sans has one: an Arabic screen would otherwise be
  * drawn by whatever each device happens to fall back to.
  *
- * What is worth pinning down is the seam rather than the drawing. The face is chosen from the language,
- * and the strings are chosen by Compose Resources from its own reading of the locale, so the two have to
- * agree or the app renders Arabic text in a Latin-only face (or the reverse).
+ * The Arabic translation itself is not packed (see `keptLanguageResources`); the face still draws Arabic text
+ * on a device whose language is Arabic.
  */
 class ArabicUiFontTest {
 
@@ -54,21 +49,6 @@ class ArabicUiFontTest {
             Locale.setDefault(Locale.forLanguageTag(tag))
             assertEquals(FontFamily.SansSerif, capture { rememberUiFont() }, "$tag keeps the platform sans")
         }
-    }
-
-    /**
-     * The face and the strings are picked by two different readings of the locale. If they ever diverge,
-     * the UI draws one language's text in the other language's font, so they are asserted together.
-     */
-    @Test
-    fun theFaceAndTheStringsAgreeOnWhichLanguageIsShowing() {
-        Locale.setDefault(Locale.forLanguageTag("ar"))
-        assertEquals("الإعدادات", capture { stringResource(Res.string.settings_title) })
-        assertNotEquals(FontFamily.SansSerif, capture { rememberUiFont() })
-
-        Locale.setDefault(Locale.forLanguageTag("en"))
-        assertEquals("Settings", capture { stringResource(Res.string.settings_title) })
-        assertEquals(FontFamily.SansSerif, capture { rememberUiFont() })
     }
 
     @Test

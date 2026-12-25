@@ -1,3 +1,4 @@
+import dev.ide.build.keptLanguageResources
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The Android layout editor, built the way an INSTALLED plugin is built even though it ships inside the IDE:
@@ -61,4 +62,5 @@ compose.resources {
     publicResClass = false
     packageOfResClass = "dev.ide.android.layouteditor.generated.resources"
     generateResClass = always
+    customDirectory("commonMain", keptLanguageResources())
 }

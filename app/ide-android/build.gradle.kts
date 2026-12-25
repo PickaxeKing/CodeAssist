@@ -806,6 +806,10 @@ android {
         // Deliberately NOT listed: "dex". `noCompress` also governs the APK's own classes*.dex, and this
         // app carries ~130 MB of dex — storing that would roughly double the download.
         noCompress += setOf("jar", "zip")
+
+        // The two languages the interface is offered in (IdeSettings.LANGUAGES). AndroidX and Material bring their
+        // own strings in some 80 languages; the rest of those are dropped from resources.arsc.
+        localeFilters += listOf("en", "de")
     }
 }
 

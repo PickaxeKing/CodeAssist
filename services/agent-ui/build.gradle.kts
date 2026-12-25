@@ -1,3 +1,4 @@
+import dev.ide.build.keptLanguageResources
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The AI agent's Compose UI, as a self-contained plugin module: the chat panel (AgentUiPlugin's RIGHT
@@ -66,4 +67,5 @@ compose.resources {
     publicResClass = false
     packageOfResClass = "dev.ide.agent.ui.generated.resources"
     generateResClass = always
+    customDirectory("commonMain", keptLanguageResources())
 }

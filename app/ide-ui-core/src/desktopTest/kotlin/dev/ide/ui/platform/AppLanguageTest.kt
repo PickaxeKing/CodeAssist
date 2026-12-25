@@ -29,22 +29,22 @@ class AppLanguageTest {
         Locale.setDefault(original)
     }
 
-    /**
-     * Indonesian is not in this list: its strings are in `values-in`, the legacy code a current JDK no longer
-     * reports, so the setting does not offer it on this runtime.
-     */
     @Test
     fun everyOfferedLanguageShowsItsOwnStrings() {
         val titles = mapOf(
             "en" to "Settings",
-            "ar" to "الإعدادات",
-            "es" to "Configuración",
-            "pt-BR" to "Configurações",
-            "ru" to "Настройки",
-            "zh" to "设置",
+            "de" to "Einstellungen",
         )
         for ((tag, title) in titles) {
             assertEquals(title, captureIn(tag) { stringResource(Res.string.settings_title) }, "language $tag")
+        }
+    }
+
+    /** Upstream's other translations are left out of the build, so their tags fall back to the English. */
+    @Test
+    fun aLanguageThatIsNotPackedShowsTheEnglish() {
+        for (tag in listOf("ar", "es", "ja", "pt-BR", "ru", "zh")) {
+            assertEquals("Settings", captureIn(tag) { stringResource(Res.string.settings_title) }, "language $tag")
         }
     }
 
