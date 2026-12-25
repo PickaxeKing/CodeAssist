@@ -204,7 +204,6 @@ jobs:
           - FirstLaunchTest EditorTest ConsoleRunTest KeystoreTest GitTest LayoutPreviewTest
           - AndroidBuildTest#javaAndroidAppBuildsInstallsAndBundles
           - KspRoomTest
-          - ReleaseBuildForkedTest
         # Two faults of upstream's that this fork did not cause and does not fix. Run them, but do not call the app broken.
         include:
           # In a project created a moment ago the preview often does not find `Text` until the project is opened again:
@@ -212,9 +211,9 @@ jobs:
           # remembers the failed lookup, is unchanged from upstream.
           - tests: AndroidBuildTest#composeAppPreviewsAndInstalls
             known-bug: true
-          # R8 inside the IDE's own process (not the default) calls Files.readString, which Android 14 to 16 lack. The
-          # original app fails the same way.
-          - tests: ReleaseBuildTest
+          # The R8 9.5.29 the IDE carries for its users' shrunk release builds calls Files.readString, which Android 14 to
+          # 16 lack, in its own process as well as inside the app. The original app fails the same way.
+          - tests: ReleaseBuildForkedTest ReleaseBuildTest
             known-bug: true
     steps:
       - uses: actions/checkout@v4

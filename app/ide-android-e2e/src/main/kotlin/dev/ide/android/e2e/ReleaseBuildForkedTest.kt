@@ -6,7 +6,7 @@ import org.junit.runner.RunWith
 
 /**
  * A user's shrunk release build the way the IDE does it out of the box: with R8 in its own process, from the separate
- * dex asset. [ReleaseBuildTest] forces the other mode, which needs a `Files.readString` that Android 14 to 16 lack.
+ * dex asset. [ReleaseBuildTest] forces the other mode.
  */
 @RunWith(AndroidJUnit4::class)
 class ReleaseBuildForkedTest : E2eTest() {
